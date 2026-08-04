@@ -1,23 +1,26 @@
 """Finds likely-relevant seed entities for a question, then expands an
 N-hop subgraph around them. Retrieval defaults to keyword/fuzzy matching
-(rapidfuzz) and only upgrades to embedding-based matching if
-OLLAMA_EMBED_MODEL is *already* pulled — never auto-pulled, consistent
-with never surprising the user with a multi-GB download.
+(rapidfuzz) and only upgrades to embedding-based matching for Ollama
+projects whose configured embed model is *already* pulled — never
+auto-pulled, consistent with never surprising the user with a multi-GB
+download. Anthropic has no embeddings endpoint, so Anthropic-provider
+projects always use keyword/fuzzy retrieval.
 """
 
 from __future__ import annotations
 
 import math
 
+import networkx as nx
 import orjson
 from rapidfuzz import fuzz, process
 
 from bizgraph import config
+from bizgraph.extraction.client_factory import get_client
 from bizgraph.extraction.ollama_client import OllamaClient
 from bizgraph.graph.models import Edge, Graph, Node
 from bizgraph.graph.nxutil import to_networkx
-
-import networkx as nx
+from bizgraph.project import Project
 
 
 def _fuzzy_seed_nodes(graph: Graph, question: str, top_k: int) -> list[tuple[str, float]]:
@@ -40,33 +43,33 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return dot / (na * nb)
 
 
-def _load_embedding_cache() -> dict[str, dict]:
-    if not config.EMBEDDINGS_PATH.exists():
+def _load_embedding_cache(project: Project) -> dict[str, dict]:
+    if not project.embeddings_path.exists():
         return {}
-    return orjson.loads(config.EMBEDDINGS_PATH.read_bytes())
+    return orjson.loads(project.embeddings_path.read_bytes())
 
 
-def _save_embedding_cache(cache: dict[str, dict]) -> None:
-    config.ensure_data_dirs()
-    config.EMBEDDINGS_PATH.write_bytes(orjson.dumps(cache))
+def _save_embedding_cache(project: Project, cache: dict[str, dict]) -> None:
+    project.ensure_dirs()
+    project.embeddings_path.write_bytes(orjson.dumps(cache))
 
 
 async def _embedding_seed_nodes(
-    client: OllamaClient, graph: Graph, question: str, top_k: int
+    client: OllamaClient, project: Project, graph: Graph, question: str, top_k: int
 ) -> list[tuple[str, float]]:
-    cache = _load_embedding_cache()
+    cache = _load_embedding_cache(project)
     changed = False
     for node in graph.nodes:
         text = f"{node.canonical_name}: {node.description}"
         cached = cache.get(node.id)
         if cached is None or cached.get("text") != text:
-            embedding = await client.embed(model=config.OLLAMA_EMBED_MODEL, text=text)
+            embedding = await client.embed(model=project.embed_model, text=text)
             cache[node.id] = {"text": text, "embedding": embedding}
             changed = True
     if changed:
-        _save_embedding_cache(cache)
+        _save_embedding_cache(project, cache)
 
-    q_embedding = await client.embed(model=config.OLLAMA_EMBED_MODEL, text=question)
+    q_embedding = await client.embed(model=project.embed_model, text=question)
     scored = [
         (node_id, _cosine(q_embedding, entry["embedding"]) * 100)
         for node_id, entry in cache.items()
@@ -77,15 +80,16 @@ async def _embedding_seed_nodes(
 
 
 async def find_seed_nodes(
-    graph: Graph, question: str, top_k: int = config.QUERY_TOP_K_SEEDS
+    project: Project, graph: Graph, question: str, top_k: int = config.QUERY_TOP_K_SEEDS
 ) -> tuple[list[tuple[str, float]], str]:
     """Returns (scored seed node ids, retrieval_mode)."""
-    client = OllamaClient()
-    if await client.has_model(config.OLLAMA_EMBED_MODEL):
-        try:
-            return await _embedding_seed_nodes(client, graph, question, top_k), "embedding"
-        except Exception:  # noqa: BLE001 — fall back rather than fail the query
-            pass
+    if project.provider == "ollama":
+        client = get_client(project)
+        if await client.has_model(project.embed_model):
+            try:
+                return await _embedding_seed_nodes(client, project, graph, question, top_k), "embedding"
+            except Exception:  # noqa: BLE001 — fall back rather than fail the query
+                pass
     return _fuzzy_seed_nodes(graph, question, top_k), "keyword"
 
 

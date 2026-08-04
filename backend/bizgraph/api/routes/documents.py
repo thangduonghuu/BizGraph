@@ -1,6 +1,7 @@
-"""Upload/list/delete/rebuild/update endpoints. Rebuild/update reuse the
-exact same bizgraph.ingestion/extraction/graph functions the CLI calls —
-no duplicated pipeline logic between CLI and API."""
+"""Upload/list/delete/rebuild/update endpoints, nested under
+/api/projects/{project_id}/. Rebuild/update reuse the exact same
+bizgraph.ingestion/extraction/graph functions the CLI calls — no
+duplicated pipeline logic between CLI and API."""
 
 from __future__ import annotations
 
@@ -8,17 +9,18 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 
-from bizgraph import config
+from bizgraph.api.deps import get_project_or_404
 from bizgraph.api.jobs import Job, JobStatus, create_job, get_job
 from bizgraph.ingestion import manifest as manifest_mod
+from bizgraph.project import Project
 
-router = APIRouter()
+router = APIRouter(prefix="/projects/{project_id}")
 
 
 @router.post("/documents")
-async def upload_document(file: UploadFile = File(...)) -> dict:
+async def upload_document(file: UploadFile = File(...), project: Project = Depends(get_project_or_404)) -> dict:
     suffix = Path(file.filename).suffix.lower()
     if suffix not in manifest_mod.DOC_TYPE_BY_EXT:
         raise HTTPException(400, f"Unsupported file type: {suffix}")
@@ -28,7 +30,7 @@ async def upload_document(file: UploadFile = File(...)) -> dict:
         tmp_path = Path(tmp.name)
 
     try:
-        record = manifest_mod.ingest_file(tmp_path, original_filename=file.filename)
+        record = manifest_mod.ingest_file(project, tmp_path, original_filename=file.filename)
     finally:
         tmp_path.unlink(missing_ok=True)
 
@@ -38,14 +40,14 @@ async def upload_document(file: UploadFile = File(...)) -> dict:
 
 
 @router.get("/documents")
-async def list_documents() -> list[dict]:
-    documents = manifest_mod.load_manifest()
+async def list_documents(project: Project = Depends(get_project_or_404)) -> list[dict]:
+    documents = manifest_mod.load_manifest(project)
     return [{**rec.to_dict(), "is_stale": rec.is_stale} for rec in documents.values()]
 
 
 @router.get("/documents/{doc_id}")
-async def get_document(doc_id: str) -> dict:
-    documents = manifest_mod.load_manifest()
+async def get_document(doc_id: str, project: Project = Depends(get_project_or_404)) -> dict:
+    documents = manifest_mod.load_manifest(project)
     rec = documents.get(doc_id)
     if rec is None:
         raise HTTPException(404, "Document not found")
@@ -53,40 +55,40 @@ async def get_document(doc_id: str) -> dict:
 
 
 @router.delete("/documents/{doc_id}")
-async def delete_document(doc_id: str) -> dict:
-    documents = manifest_mod.load_manifest()
+async def delete_document(doc_id: str, project: Project = Depends(get_project_or_404)) -> dict:
+    documents = manifest_mod.load_manifest(project)
     if doc_id not in documents:
         raise HTTPException(404, "Document not found")
     del documents[doc_id]
-    manifest_mod.save_manifest(documents)
+    manifest_mod.save_manifest(project, documents)
 
-    upload_dir = config.UPLOADS_DIR / doc_id
+    upload_dir = project.uploads_dir / doc_id
     if upload_dir.exists():
         shutil.rmtree(upload_dir)
-    (config.CHUNKS_DIR / f"{doc_id}.json").unlink(missing_ok=True)
-    (config.EXTRACTIONS_DIR / f"{doc_id}.json").unlink(missing_ok=True)
+    (project.chunks_dir / f"{doc_id}.json").unlink(missing_ok=True)
+    (project.extractions_dir / f"{doc_id}.json").unlink(missing_ok=True)
     return {"deleted": doc_id}
 
 
-def _run_rebuild_job(job: Job, doc_ids: list[str], model: str | None) -> None:
+def _run_rebuild_job(project: Project, job: Job, doc_ids: list[str], model: str | None) -> None:
     from bizgraph.extraction.extractor import extract_document
     from bizgraph.graph.builder import build_graph
 
     job.status = JobStatus.RUNNING
     try:
         for doc_id in doc_ids:
-            documents = manifest_mod.load_manifest()
+            documents = manifest_mod.load_manifest(project)
             rec = documents.get(doc_id)
             if rec is None:
                 continue
-            source = config.UPLOADS_DIR / doc_id / rec.filename
+            source = project.uploads_dir / doc_id / rec.filename
             try:
-                manifest_mod.ingest_file(source, original_filename=rec.filename)
-                extract_document(doc_id, model=model)
+                manifest_mod.ingest_file(project, source, original_filename=rec.filename)
+                extract_document(project, doc_id, model=model)
             except Exception as exc:  # noqa: BLE001 — one bad doc must not abort the job
                 job.errors.append(f"{rec.filename}: {exc}")
             job.docs_done += 1
-        build_graph()
+        build_graph(project)
         job.status = JobStatus.DONE
     except Exception as exc:  # noqa: BLE001
         job.status = JobStatus.ERROR
@@ -94,27 +96,31 @@ def _run_rebuild_job(job: Job, doc_ids: list[str], model: str | None) -> None:
 
 
 @router.post("/rebuild")
-async def rebuild(background_tasks: BackgroundTasks, model: str | None = None) -> dict:
-    documents = manifest_mod.load_manifest()
+async def rebuild(
+    background_tasks: BackgroundTasks, model: str | None = None, project: Project = Depends(get_project_or_404)
+) -> dict:
+    documents = manifest_mod.load_manifest(project)
     doc_ids = list(documents.keys())
     job = create_job(total_docs=len(doc_ids))
-    background_tasks.add_task(_run_rebuild_job, job, doc_ids, model)
+    background_tasks.add_task(_run_rebuild_job, project, job, doc_ids, model)
     return {"job_id": job.id}
 
 
 @router.post("/update")
-async def update(background_tasks: BackgroundTasks, model: str | None = None) -> dict:
-    documents = manifest_mod.load_manifest()
+async def update(
+    background_tasks: BackgroundTasks, model: str | None = None, project: Project = Depends(get_project_or_404)
+) -> dict:
+    documents = manifest_mod.load_manifest(project)
     for doc_id in documents:
-        manifest_mod.refresh_hash(doc_id)
-    stale_ids = manifest_mod.stale_doc_ids()
+        manifest_mod.refresh_hash(project, doc_id)
+    stale_ids = manifest_mod.stale_doc_ids(project)
     job = create_job(total_docs=len(stale_ids))
-    background_tasks.add_task(_run_rebuild_job, job, stale_ids, model)
+    background_tasks.add_task(_run_rebuild_job, project, job, stale_ids, model)
     return {"job_id": job.id}
 
 
 @router.get("/jobs/{job_id}")
-async def job_status(job_id: str) -> dict:
+async def job_status(job_id: str, project: Project = Depends(get_project_or_404)) -> dict:
     job = get_job(job_id)
     if job is None:
         raise HTTPException(404, "Job not found")

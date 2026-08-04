@@ -6,8 +6,9 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from bizgraph import config
-from bizgraph.api.routes import documents, graph, query
+from bizgraph import config, settings
+from bizgraph.api.routes import documents, graph, projects, query
+from bizgraph.api.routes import settings as settings_routes
 from bizgraph.extraction.ollama_client import OllamaClient
 
 
@@ -24,6 +25,8 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    app.include_router(projects.router, prefix="/api")
+    app.include_router(settings_routes.router, prefix="/api")
     app.include_router(documents.router, prefix="/api")
     app.include_router(graph.router, prefix="/api")
     app.include_router(query.router, prefix="/api")
@@ -38,6 +41,7 @@ def create_app() -> FastAPI:
             "chat_model": config.OLLAMA_CHAT_MODEL,
             "extract_model_available": config.OLLAMA_EXTRACT_MODEL in ollama_health.get("models", []),
             "chat_model_available": config.OLLAMA_CHAT_MODEL in ollama_health.get("models", []),
+            "anthropic_api_key_set": settings.anthropic_key_is_set(),
         }
 
     @app.on_event("startup")

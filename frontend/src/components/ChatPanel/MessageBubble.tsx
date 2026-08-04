@@ -25,7 +25,7 @@ function renderWithEntityLinks(text: string, nodes: GraphNode[], onPick: (id: st
         <button
           key={i}
           onClick={() => onPick(nodeId)}
-          className="underline decoration-purple-400/60 decoration-2 underline-offset-2 font-medium text-purple-700 dark:text-purple-300 hover:text-purple-500 dark:hover:text-purple-200"
+          className="underline decoration-accent-400/60 decoration-2 underline-offset-2 font-medium text-accent-700 dark:text-accent-300 hover:text-accent-500 dark:hover:text-accent-200"
         >
           {part}
         </button>
@@ -55,7 +55,7 @@ export function MessageBubble({ message, graphNodes }: Props) {
       <div
         className={`max-w-[88%] rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed whitespace-pre-wrap ${
           isUser
-            ? 'bg-purple-600 text-white rounded-br-md'
+            ? 'bg-accent-600 text-white rounded-br-md'
             : 'bg-neutral-100 dark:bg-neutral-800/80 text-neutral-800 dark:text-neutral-100 rounded-bl-md border border-neutral-200/70 dark:border-neutral-700/50'
         }`}
       >

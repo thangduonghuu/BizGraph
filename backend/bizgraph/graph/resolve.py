@@ -29,7 +29,8 @@ import orjson
 from rapidfuzz import fuzz
 
 from bizgraph import config
-from bizgraph.extraction.ollama_client import OllamaClient
+from bizgraph.extraction.client_factory import LLMClient, get_client
+from bizgraph.project import Project
 
 _ORG_SUFFIXES = re.compile(
     r"\b(inc|incorporated|corp|corporation|llc|co|company|ltd|limited)\.?\b", re.IGNORECASE
@@ -83,15 +84,15 @@ class _UnionFind:
             self.parent[rb] = ra
 
 
-def _load_cache() -> dict[str, bool]:
-    if not config.RESOLUTION_CACHE_PATH.exists():
+def _load_cache(project: Project) -> dict[str, bool]:
+    if not project.resolution_cache_path.exists():
         return {}
-    return orjson.loads(config.RESOLUTION_CACHE_PATH.read_bytes())
+    return orjson.loads(project.resolution_cache_path.read_bytes())
 
 
-def _save_cache(cache: dict[str, bool]) -> None:
-    config.ensure_data_dirs()
-    config.RESOLUTION_CACHE_PATH.write_bytes(orjson.dumps(cache, option=orjson.OPT_INDENT_2))
+def _save_cache(project: Project, cache: dict[str, bool]) -> None:
+    project.ensure_dirs()
+    project.resolution_cache_path.write_bytes(orjson.dumps(cache, option=orjson.OPT_INDENT_2))
 
 
 def _cache_key(name_a: str, name_b: str, type_a: str, type_b: str) -> str:
@@ -100,7 +101,7 @@ def _cache_key(name_a: str, name_b: str, type_a: str, type_b: str) -> str:
 
 
 async def _llm_tiebreak_batch(
-    client: OllamaClient, pairs: list[tuple[EntityMention, EntityMention]]
+    client: LLMClient, model: str, pairs: list[tuple[EntityMention, EntityMention]]
 ) -> list[bool]:
     if not pairs:
         return []
@@ -121,7 +122,7 @@ async def _llm_tiebreak_batch(
     user = json.dumps({"pairs": items})
     try:
         content = await client.chat_json(
-            model=config.OLLAMA_EXTRACT_MODEL,
+            model=model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             temperature=0.0,
         )
@@ -133,7 +134,7 @@ async def _llm_tiebreak_batch(
 
 
 def resolve_entities(
-    mentions: list[EntityMention], *, use_llm_tiebreaker: bool = True
+    project: Project, mentions: list[EntityMention], *, use_llm_tiebreaker: bool = True
 ) -> list[ResolvedEntity]:
     """Synchronous entry point (used by the graph builder). Runs the async
     LLM tiebreaker batch internally via asyncio.run."""
@@ -153,7 +154,7 @@ def resolve_entities(
     # (comparing every mention pairwise would be redundant and slow).
     group_reps: list[int] = [indices[0] for indices in by_norm.values()]
 
-    cache = _load_cache()
+    cache = _load_cache(project)
     ambiguous_pairs: list[tuple[int, int]] = []
 
     for gi in range(len(group_reps)):
@@ -184,19 +185,20 @@ def resolve_entities(
                     ambiguous_pairs.append((ri, rj))
 
     if ambiguous_pairs:
-        client = OllamaClient()
+        client = get_client(project)
+        model = project.active_model_for_extract()
         batch_size = 20
         decisions: list[bool] = []
         for start in range(0, len(ambiguous_pairs), batch_size):
             batch = ambiguous_pairs[start : start + batch_size]
             batch_mentions = [(mentions[i], mentions[j]) for i, j in batch]
-            decisions.extend(asyncio.run(_llm_tiebreak_batch(client, batch_mentions)))
+            decisions.extend(asyncio.run(_llm_tiebreak_batch(client, model, batch_mentions)))
         for (i, j), same in zip(ambiguous_pairs, decisions):
             cache_key = _cache_key(mentions[i].name, mentions[j].name, mentions[i].type, mentions[j].type)
             cache[cache_key] = same
             if same:
                 uf.union(i, j)
-        _save_cache(cache)
+        _save_cache(project, cache)
 
     clusters: dict[int, list[int]] = {}
     for i in range(n):

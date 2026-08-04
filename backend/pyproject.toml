@@ -20,6 +20,7 @@ dependencies = [
     "python-louvain>=0.16",
     "python-slugify>=8.0",
     "orjson>=3.10",
+    "anthropic>=0.120",
 ]
 
 [project.optional-dependencies]

@@ -11,11 +11,15 @@ const STATUS_BADGE: Record<DocumentRecord['status'], string> = {
   error: 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300',
 }
 
-export function UploadPanel() {
-  const documentsQuery = useDocuments()
-  const upload = useUploadDocument()
-  const del = useDeleteDocument()
-  const { job, jobId, rebuild, update } = useJob()
+interface Props {
+  projectId: string
+}
+
+export function UploadPanel({ projectId }: Props) {
+  const documentsQuery = useDocuments(projectId)
+  const upload = useUploadDocument(projectId)
+  const del = useDeleteDocument(projectId)
+  const { job, jobId, rebuild, update } = useJob(projectId)
   const [uploadErrors, setUploadErrors] = useState<string[]>([])
 
   const onDrop = useCallback(
@@ -62,8 +66,8 @@ export function UploadPanel() {
         {...getRootProps()}
         className={`rounded-2xl border-2 border-dashed p-10 text-center cursor-pointer transition-colors ${
           isDragActive
-            ? 'border-purple-400 bg-purple-50 dark:bg-purple-950/30'
-            : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600 bg-neutral-50/50 dark:bg-neutral-900/30'
+            ? 'border-accent-400 bg-accent-50 dark:bg-accent-950/30'
+            : 'border-neutral-200 dark:border-neutral-700 hover:border-neutral-300 dark:hover:border-neutral-600 bg-neutral-50/50 dark:bg-neutral-800/30'
         }`}
       >
         <input {...getInputProps()} />
@@ -88,7 +92,7 @@ export function UploadPanel() {
         <button
           onClick={() => rebuild.mutate()}
           disabled={jobRunning || documents.length === 0}
-          className="rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-40 transition-colors"
+          className="rounded-lg bg-accent-600 hover:bg-accent-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-40 transition-colors"
         >
           Rebuild graph
         </button>
@@ -116,7 +120,7 @@ export function UploadPanel() {
       <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 overflow-hidden">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-[11px] uppercase tracking-wide text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-900/50 border-b border-neutral-200 dark:border-neutral-800">
+            <tr className="text-left text-[11px] uppercase tracking-wide text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-800/50 border-b border-neutral-200 dark:border-neutral-800">
               <th className="py-2 px-3 font-medium">Filename</th>
               <th className="py-2 px-3 font-medium">Type</th>
               <th className="py-2 px-3 font-medium">Status</th>
@@ -126,7 +130,7 @@ export function UploadPanel() {
           </thead>
           <tbody>
             {documents.map((d) => (
-              <tr key={d.doc_id} className="border-b border-neutral-100 dark:border-neutral-800/70 last:border-0 hover:bg-neutral-50/60 dark:hover:bg-neutral-900/30">
+              <tr key={d.doc_id} className="border-b border-neutral-100 dark:border-neutral-800/70 last:border-0 hover:bg-neutral-50/60 dark:hover:bg-neutral-800/30">
                 <td className="py-2 px-3 font-medium text-neutral-800 dark:text-neutral-100">{d.filename}</td>
                 <td className="py-2 px-3 text-neutral-400 dark:text-neutral-500 uppercase text-xs">{d.doc_type}</td>
                 <td className="py-2 px-3">

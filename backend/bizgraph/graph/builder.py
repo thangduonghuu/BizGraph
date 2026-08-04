@@ -11,20 +11,20 @@ from datetime import datetime, timezone
 import orjson
 from slugify import slugify
 
-from bizgraph import config
 from bizgraph.graph.community import detect_communities, label_communities
 from bizgraph.graph.models import Edge, Graph, GraphStats, Mention, Node, Provenance, SuggestedQuestion
 from bizgraph.graph.nxutil import edges_to_networkx
 from bizgraph.graph.resolve import EntityMention, resolve_entities
 from bizgraph.graph.store import save_graph
+from bizgraph.project import Project
 from bizgraph.taxonomy import Confidence
 
 
-def _load_all_extractions() -> list[dict]:
-    if not config.EXTRACTIONS_DIR.exists():
+def _load_all_extractions(project: Project) -> list[dict]:
+    if not project.extractions_dir.exists():
         return []
     out = []
-    for path in sorted(config.EXTRACTIONS_DIR.glob("*.json")):
+    for path in sorted(project.extractions_dir.glob("*.json")):
         out.append(orjson.loads(path.read_bytes()))
     return out
 
@@ -39,8 +39,8 @@ def _node_id(entity_type: str, canonical_name: str, taken: set[str]) -> str:
     return f"{base}-{i}"
 
 
-def build_graph(*, use_llm_tiebreaker: bool = True, label_with_llm: bool = True) -> Graph:
-    extractions = _load_all_extractions()
+def build_graph(project: Project, *, use_llm_tiebreaker: bool = True, label_with_llm: bool = True) -> Graph:
+    extractions = _load_all_extractions(project)
 
     entity_mentions: list[EntityMention] = []
     # relationship records kept alongside so we can resolve source/target
@@ -64,7 +64,7 @@ def build_graph(*, use_llm_tiebreaker: bool = True, label_with_llm: bool = True)
             for r in chunk_result["relationships"]:
                 rel_records.append({**r, "doc_id": doc_id, "chunk_id": chunk_id})
 
-    resolved = resolve_entities(entity_mentions, use_llm_tiebreaker=use_llm_tiebreaker)
+    resolved = resolve_entities(project, entity_mentions, use_llm_tiebreaker=use_llm_tiebreaker)
 
     # (chunk_id, lowercased raw name) -> index into `resolved`
     node_lookup: dict[tuple[str, str], int] = {}
@@ -154,7 +154,7 @@ def build_graph(*, use_llm_tiebreaker: bool = True, label_with_llm: bool = True)
             )
 
     if label_with_llm and communities_nodes:
-        communities = label_communities(dict(communities_nodes), dict(edges_by_community))
+        communities = label_communities(project, dict(communities_nodes), dict(edges_by_community))
     else:
         communities = _fallback_communities(communities_nodes)
 
@@ -198,7 +198,7 @@ def build_graph(*, use_llm_tiebreaker: bool = True, label_with_llm: bool = True)
         nodes=nodes,
         edges=edges,
     )
-    save_graph(graph)
+    save_graph(project, graph)
     return graph
 
 

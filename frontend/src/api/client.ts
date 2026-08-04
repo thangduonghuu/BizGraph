@@ -1,4 +1,14 @@
-import type { DocumentRecord, Graph, HealthStatus, JobProgress, QueryEvent, SuggestedQuestion } from './types'
+import type {
+  AppSettings,
+  DocumentRecord,
+  Graph,
+  HealthStatus,
+  JobProgress,
+  Project,
+  Provider,
+  QueryEvent,
+  SuggestedQuestion,
+} from './types'
 
 const BASE = '/api'
 
@@ -15,39 +25,103 @@ export function fetchHealth() {
   return json<HealthStatus>('/health')
 }
 
-export function fetchDocuments() {
-  return json<DocumentRecord[]>('/documents')
+// --- Projects ---------------------------------------------------------
+
+export function fetchProjects() {
+  return json<Project[]>('/projects')
 }
 
-export async function uploadDocument(file: File): Promise<DocumentRecord> {
+export function createProject(params: {
+  name: string
+  provider?: Provider
+  extract_model?: string
+  chat_model?: string
+  embed_model?: string
+  anthropic_model?: string
+}) {
+  return json<Project>('/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  })
+}
+
+export function fetchProject(projectId: string) {
+  return json<Project>(`/projects/${projectId}`)
+}
+
+export function updateProject(
+  projectId: string,
+  changes: Partial<Pick<Project, 'name' | 'provider' | 'extract_model' | 'chat_model' | 'embed_model' | 'anthropic_model'>>,
+) {
+  return json<Project>(`/projects/${projectId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  })
+}
+
+export function deleteProject(projectId: string) {
+  return json<{ deleted: string }>(`/projects/${projectId}`, { method: 'DELETE' })
+}
+
+// --- App settings -------------------------------------------------------
+
+export function fetchSettings() {
+  return json<AppSettings>('/settings')
+}
+
+export function saveAnthropicApiKey(anthropic_api_key: string) {
+  return json<AppSettings>('/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ anthropic_api_key }),
+  })
+}
+
+export function clearAnthropicApiKey() {
+  return json<AppSettings>('/settings/anthropic-key', { method: 'DELETE' })
+}
+
+// --- Documents (project-scoped) -----------------------------------------
+
+export function fetchDocuments(projectId: string) {
+  return json<DocumentRecord[]>(`/projects/${projectId}/documents`)
+}
+
+export async function uploadDocument(projectId: string, file: File): Promise<DocumentRecord> {
   const form = new FormData()
   form.append('file', file)
-  return json<DocumentRecord>('/documents', { method: 'POST', body: form })
+  return json<DocumentRecord>(`/projects/${projectId}/documents`, { method: 'POST', body: form })
 }
 
-export function deleteDocument(docId: string) {
-  return json<{ deleted: string }>(`/documents/${docId}`, { method: 'DELETE' })
+export function deleteDocument(projectId: string, docId: string) {
+  return json<{ deleted: string }>(`/projects/${projectId}/documents/${docId}`, { method: 'DELETE' })
 }
 
-export function triggerRebuild() {
-  return json<{ job_id: string }>('/rebuild', { method: 'POST' })
+export function triggerRebuild(projectId: string) {
+  return json<{ job_id: string }>(`/projects/${projectId}/rebuild`, { method: 'POST' })
 }
 
-export function triggerUpdate() {
-  return json<{ job_id: string }>('/update', { method: 'POST' })
+export function triggerUpdate(projectId: string) {
+  return json<{ job_id: string }>(`/projects/${projectId}/update`, { method: 'POST' })
 }
 
-export function fetchJobStatus(jobId: string) {
-  return json<JobProgress>(`/jobs/${jobId}`)
+export function fetchJobStatus(projectId: string, jobId: string) {
+  return json<JobProgress>(`/projects/${projectId}/jobs/${jobId}`)
 }
 
-export function fetchGraph() {
-  return json<Graph>('/graph')
+// --- Graph (project-scoped) -----------------------------------------------
+
+export function fetchGraph(projectId: string) {
+  return json<Graph>(`/projects/${projectId}/graph`)
 }
 
-export function fetchSuggestedQuestions() {
-  return json<SuggestedQuestion[]>('/suggested-questions')
+export function fetchSuggestedQuestions(projectId: string) {
+  return json<SuggestedQuestion[]>(`/projects/${projectId}/suggested-questions`)
 }
+
+// --- Query (project-scoped, streaming) -----------------------------------
 
 /** Parses a text/event-stream response body into individual JSON events. */
 async function* streamSse(response: Response): AsyncGenerator<QueryEvent> {
@@ -70,10 +144,11 @@ async function* streamSse(response: Response): AsyncGenerator<QueryEvent> {
 }
 
 export async function* streamQuery(
+  projectId: string,
   question: string,
   history?: { role: string; content: string }[],
 ): AsyncGenerator<QueryEvent> {
-  const res = await fetch(`${BASE}/query`, {
+  const res = await fetch(`${BASE}/projects/${projectId}/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question, history }),
@@ -81,14 +156,14 @@ export async function* streamQuery(
   yield* streamSse(res)
 }
 
-export async function* streamExplain(entity: string): AsyncGenerator<QueryEvent> {
-  const res = await fetch(`${BASE}/explain/${encodeURIComponent(entity)}`)
+export async function* streamExplain(projectId: string, entity: string): AsyncGenerator<QueryEvent> {
+  const res = await fetch(`${BASE}/projects/${projectId}/explain/${encodeURIComponent(entity)}`)
   yield* streamSse(res)
 }
 
-export async function* streamPath(source: string, target: string): AsyncGenerator<QueryEvent> {
+export async function* streamPath(projectId: string, source: string, target: string): AsyncGenerator<QueryEvent> {
   const res = await fetch(
-    `${BASE}/path?source=${encodeURIComponent(source)}&target=${encodeURIComponent(target)}`,
+    `${BASE}/projects/${projectId}/path?source=${encodeURIComponent(source)}&target=${encodeURIComponent(target)}`,
   )
   yield* streamSse(res)
 }

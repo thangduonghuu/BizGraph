@@ -19,7 +19,7 @@ export function StarterQuestions({ questions, onPick, disabled }: Props) {
             key={i}
             disabled={disabled}
             onClick={() => onPick(q.question)}
-            className="text-xs rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800/60 px-3 py-1.5 text-neutral-600 dark:text-neutral-300 hover:border-purple-300 hover:text-purple-700 dark:hover:border-purple-500 dark:hover:text-purple-300 disabled:opacity-50 transition-colors"
+            className="text-xs rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800/60 px-3 py-1.5 text-neutral-600 dark:text-neutral-300 hover:border-accent-300 hover:text-accent-700 dark:hover:border-accent-500 dark:hover:text-accent-300 disabled:opacity-50 transition-colors"
           >
             {q.question}
           </button>

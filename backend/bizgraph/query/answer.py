@@ -1,6 +1,6 @@
 """Builds the final answer prompt (scoped subgraph + numbered source
-excerpts + question) and streams the Ollama response. Citations are
-computed independently of the model's inline markers, from the
+excerpts + question) for whichever provider the project uses. Citations
+are computed independently of the model's inline markers, from the
 subgraph's own provenance — so click targets never depend on the model
 formatting things correctly.
 """
@@ -11,9 +11,9 @@ from typing import Any
 
 import orjson
 
-from bizgraph import config
 from bizgraph.graph.models import Edge, Node
 from bizgraph.ingestion import manifest as manifest_mod
+from bizgraph.project import Project
 
 SYSTEM_PROMPT = """You are a business knowledge assistant. Answer the user's question using \
 ONLY the entities, relationships, and source excerpts provided below — this is everything \
@@ -27,8 +27,8 @@ Cite claims using bracketed numbers like [1], [2] that refer to the numbered sou
 excerpts given to you. Keep the answer concise and direct."""
 
 
-def _load_chunk_text(doc_id: str, chunk_id: str) -> tuple[str, dict]:
-    chunk_path = config.CHUNKS_DIR / f"{doc_id}.json"
+def _load_chunk_text(project: Project, doc_id: str, chunk_id: str) -> tuple[str, dict]:
+    chunk_path = project.chunks_dir / f"{doc_id}.json"
     if not chunk_path.exists():
         return "", {}
     chunks = orjson.loads(chunk_path.read_bytes())
@@ -38,7 +38,7 @@ def _load_chunk_text(doc_id: str, chunk_id: str) -> tuple[str, dict]:
     return "", {}
 
 
-def build_citations(edges: list[Edge], nodes: list[Node]) -> list[dict[str, Any]]:
+def build_citations(project: Project, edges: list[Edge], nodes: list[Node]) -> list[dict[str, Any]]:
     seen: set[tuple[str, str]] = set()
     ordered: list[tuple[str, str]] = []
     for e in edges:
@@ -54,10 +54,10 @@ def build_citations(edges: list[Edge], nodes: list[Node]) -> list[dict[str, Any]
                 seen.add(key)
                 ordered.append(key)
 
-    documents = manifest_mod.load_manifest()
+    documents = manifest_mod.load_manifest(project)
     citations = []
     for i, (doc_id, chunk_id) in enumerate(ordered, start=1):
-        text, location = _load_chunk_text(doc_id, chunk_id)
+        text, location = _load_chunk_text(project, doc_id, chunk_id)
         rec = documents.get(doc_id)
         citations.append(
             {

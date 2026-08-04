@@ -134,4 +134,22 @@ export interface HealthStatus {
   chat_model: string
   extract_model_available: boolean
   chat_model_available: boolean
+  anthropic_api_key_set: boolean
+}
+
+export type Provider = 'ollama' | 'anthropic'
+
+export interface Project {
+  id: string
+  name: string
+  provider: Provider
+  extract_model: string
+  chat_model: string
+  embed_model: string
+  anthropic_model: string
+  created_at: string
+}
+
+export interface AppSettings {
+  anthropic_api_key_set: boolean
 }

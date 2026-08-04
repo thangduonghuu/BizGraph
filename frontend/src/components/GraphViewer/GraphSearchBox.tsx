@@ -28,7 +28,7 @@ export function GraphSearchBox({ nodes }: Props) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search entities…"
-          className="w-full rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 pl-8 pr-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-purple-400/60 focus:border-purple-400 placeholder:text-neutral-400"
+          className="w-full rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 pl-8 pr-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent-400/60 focus:border-accent-400 placeholder:text-neutral-400"
         />
       </div>
       {matches.length > 0 && (

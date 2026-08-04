@@ -6,12 +6,16 @@ import { useGraphUI } from '../../context/GraphUIContext'
 import { MessageList } from './MessageList'
 import { StarterQuestions } from './StarterQuestions'
 
-export function ChatPanel() {
+interface Props {
+  projectId: string
+}
+
+export function ChatPanel({ projectId }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [isStreaming, setIsStreaming] = useState(false)
-  const graphQuery = useGraph()
-  const suggestedQuestions = useSuggestedQuestions()
+  const graphQuery = useGraph(projectId)
+  const suggestedQuestions = useSuggestedQuestions(projectId)
   const { setHighlighted } = useGraphUI()
 
   const graphNodes = graphQuery.data?.nodes ?? []
@@ -24,7 +28,7 @@ export function ChatPanel() {
 
     const history = messages.map((m) => ({ role: m.role, content: m.content }))
     try {
-      for await (const event of streamQuery(question, history)) {
+      for await (const event of streamQuery(projectId, question, history)) {
         if (event.type === 'token') {
           setMessages((prev) => {
             const next = [...prev]
@@ -71,19 +75,19 @@ export function ChatPanel() {
           e.preventDefault()
           send(input)
         }}
-        className="border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-900/40 p-3 flex gap-2"
+        className="border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-800/40 p-3 flex gap-2"
       >
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about your business..."
           disabled={isStreaming}
-          className="flex-1 rounded-full border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-purple-400/60 focus:border-purple-400 disabled:opacity-50 placeholder:text-neutral-400"
+          className="flex-1 rounded-full border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-accent-400/60 focus:border-accent-400 disabled:opacity-50 placeholder:text-neutral-400"
         />
         <button
           type="submit"
           disabled={isStreaming || !input.trim()}
-          className="rounded-full bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium px-4 py-2 disabled:opacity-40 disabled:hover:bg-purple-600 transition-colors"
+          className="rounded-full bg-accent-600 hover:bg-accent-700 text-white text-sm font-medium px-4 py-2 disabled:opacity-40 disabled:hover:bg-accent-600 transition-colors"
         >
           {isStreaming ? '...' : 'Send'}
         </button>

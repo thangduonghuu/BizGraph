@@ -12,9 +12,9 @@ import json
 import networkx as nx
 from community import community_louvain
 
-from bizgraph import config
-from bizgraph.extraction.ollama_client import OllamaClient
+from bizgraph.extraction.client_factory import LLMClient, get_client
 from bizgraph.graph.models import Community, Node
+from bizgraph.project import Project
 
 
 def detect_communities(graph: nx.Graph) -> dict[str, int]:
@@ -38,7 +38,7 @@ def detect_communities(graph: nx.Graph) -> dict[str, int]:
     return partition
 
 
-async def _label_community(client: OllamaClient, nodes: list[Node], edges_desc: list[str]) -> tuple[str, str]:
+async def _label_community(client: LLMClient, model: str, nodes: list[Node], edges_desc: list[str]) -> tuple[str, str]:
     top_nodes = sorted(nodes, key=lambda n: n.degree, reverse=True)[:8]
     payload = {
         "entities": [
@@ -53,7 +53,7 @@ async def _label_community(client: OllamaClient, nodes: list[Node], edges_desc: 
     )
     try:
         content = await client.chat_json(
-            model=config.OLLAMA_EXTRACT_MODEL,
+            model=model,
             messages=[
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(payload)},
@@ -67,14 +67,15 @@ async def _label_community(client: OllamaClient, nodes: list[Node], edges_desc: 
 
 
 def label_communities(
-    communities: dict[int, list[Node]], edges_by_community: dict[int, list[str]]
+    project: Project, communities: dict[int, list[Node]], edges_by_community: dict[int, list[str]]
 ) -> list[Community]:
-    client = OllamaClient()
+    client = get_client(project)
+    model = project.active_model_for_extract()
 
     async def label_all() -> list[tuple[int, str, str]]:
         results = []
         for cid, nodes in communities.items():
-            label, summary = await _label_community(client, nodes, edges_by_community.get(cid, []))
+            label, summary = await _label_community(client, model, nodes, edges_by_community.get(cid, []))
             results.append((cid, label, summary))
         return results
 

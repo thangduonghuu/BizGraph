@@ -16,7 +16,7 @@ function toggle<T>(set: Set<T>, value: T): Set<T> {
 }
 
 const CHIP_BASE = 'rounded-full border px-2.5 py-1 transition-colors'
-const CHIP_ACTIVE = 'border-purple-400 bg-purple-100 text-purple-900 dark:bg-purple-900/50 dark:text-purple-100 dark:border-purple-500'
+const CHIP_ACTIVE = 'border-accent-400 bg-accent-100 text-accent-900 dark:bg-accent-900/50 dark:text-accent-100 dark:border-accent-500'
 const CHIP_INACTIVE =
   'border-neutral-200 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 hover:border-neutral-300 dark:hover:border-neutral-600'
 

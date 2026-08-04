@@ -1,19 +1,21 @@
-"""Read-only graph data endpoints — serve the same graph.json the CLI
-reads, small enough (v1, single-user, local corpus) to send whole rather
-than paginate."""
+"""Read-only graph data endpoints, nested under /api/projects/{project_id}/
+— serve the same graph.json the CLI reads, small enough (v1, single-user,
+local-scale corpus per project) to send whole rather than paginate."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from bizgraph.api.deps import get_project_or_404
 from bizgraph.graph.store import load_graph
+from bizgraph.project import Project
 
-router = APIRouter()
+router = APIRouter(prefix="/projects/{project_id}")
 
 
 @router.get("/graph")
-async def get_graph() -> dict:
-    graph = load_graph()
+async def get_graph(project: Project = Depends(get_project_or_404)) -> dict:
+    graph = load_graph(project)
     if graph is None:
         return {
             "version": 1,
@@ -28,8 +30,8 @@ async def get_graph() -> dict:
 
 
 @router.get("/graph/node/{node_id}")
-async def get_node(node_id: str) -> dict:
-    graph = load_graph()
+async def get_node(node_id: str, project: Project = Depends(get_project_or_404)) -> dict:
+    graph = load_graph(project)
     if graph is None:
         raise HTTPException(404, "Graph not built yet")
     node = next((n for n in graph.nodes if n.id == node_id), None)
@@ -40,8 +42,8 @@ async def get_node(node_id: str) -> dict:
 
 
 @router.get("/suggested-questions")
-async def suggested_questions() -> list[dict]:
-    graph = load_graph()
+async def suggested_questions(project: Project = Depends(get_project_or_404)) -> list[dict]:
+    graph = load_graph(project)
     if graph is None:
         return []
     return [q.model_dump() for q in graph.suggested_questions]

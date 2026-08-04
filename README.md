@@ -1,22 +1,38 @@
 # BizGraph — Business Knowledge Graph Assistant
 
-Ingests business documents (PDF, PPTX, XLSX, DOCX, CSV, TXT/MD), extracts entities and
-relationships with a **local Ollama model**, builds a queryable knowledge graph, and
-provides a chat + interactive graph UI to explore it — entirely on local hardware, no
-cloud API calls.
+Ingests business documents (PDF, PPTX, XLSX, DOCX, CSV, TXT/MD) into one or more
+**projects**, extracts entities and relationships with a local Ollama model or
+Anthropic's API (your choice, per project), builds a queryable knowledge graph, and
+provides a chat + interactive graph UI to explore it.
 
 See `business-knowledge-graph-spec.md` for the full design spec.
 
-## Prerequisites
+## Tech stack
+
+| Layer | Tools | Notes |
+|---|---|---|
+| **Backend** | Python 3.12, FastAPI, Uvicorn | REST + Server-Sent Events API; also the same code path the CLI (`typer`) calls directly — no duplicated logic between the two. |
+| **Document parsing** | PyMuPDF (PDF), `python-pptx`, `openpyxl`, `python-docx` | One parser per format, normalized into a common chunk model. |
+| **LLM providers** | Ollama (local, default) or Anthropic API (cloud, opt-in per project) | Both implement the same `chat_json`/`chat_stream`/`embed` interface — the rest of the pipeline is provider-agnostic. Anthropic uses the official `anthropic` SDK with native structured outputs; no cloud calls happen unless a project is explicitly set to that provider. |
+| **Entity resolution** | `rapidfuzz` (fuzzy match) + LLM tiebreaker for ambiguous pairs | Cheap heuristics first, model calls only when genuinely ambiguous, cached to disk. |
+| **Graph / community detection** | `networkx` + `python-louvain` | Louvain clustering (the install-friction-free substitute for Leiden/`python-igraph`), plus a small LLM call per cluster for a human-readable label. |
+| **"Database"** | Plain JSON files, no DB server | Each project gets its own `graph.json`, `manifest.json`, and per-document chunk/extraction files — see [Data layout](#data-layout). Portable, diffable, and easy to inspect by hand. |
+| **Frontend** | React 19 + TypeScript, Vite, `react-router-dom`, `@tanstack/react-query`, `react-force-graph-2d`, Tailwind CSS v4 | A sidebar app shell for multi-project navigation, a chat panel, and a force-directed graph viewer that shares state with the chat (click a citation → highlights the subgraph that answered it). |
+| **Containers** | Docker + Docker Compose | See [Running with Docker](#running-with-docker) below. |
+
+## Prerequisites (running without Docker)
 
 - Python 3.12 (`brew install python@3.12`)
 - Node 18+
-- [Ollama](https://ollama.com) running locally, with a model pulled:
+- [Ollama](https://ollama.com) running locally, with a model pulled, if you want to use the local provider:
   ```
   ollama pull qwen3:8b
   ```
-  (Any Ollama model works — set `OLLAMA_EXTRACT_MODEL` / `OLLAMA_CHAT_MODEL` to override.
-  Nothing in this project auto-pulls a model.)
+  (Any Ollama model works — set per project in Settings, or via `OLLAMA_EXTRACT_MODEL` /
+  `OLLAMA_CHAT_MODEL` for the factory default. Nothing in this project auto-pulls a model.)
+- An [Anthropic API key](https://console.anthropic.com/) if you want to use the cloud
+  provider for any project — entered once in the app's Settings page, not required at
+  install time.
 
 ## Backend setup
 
@@ -35,7 +51,12 @@ own documents):
 
 ### CLI usage
 
+Every project is identified by an ID; pass `--project <id>` or omit it when only one
+project exists. `bizgraph project list` shows IDs.
+
 ```bash
+./.venv/bin/bizgraph project create "Demo" --provider ollama   # or --provider anthropic
+./.venv/bin/bizgraph project list
 ./.venv/bin/bizgraph ingest tests/fixtures/      # parse documents -> chunks
 ./.venv/bin/bizgraph extract --all               # LLM extraction -> entities/relationships
 ./.venv/bin/bizgraph build                       # merge into graph.json
@@ -66,22 +87,62 @@ npm run dev
 Opens on `http://localhost:5173`, proxying `/api` to the backend on `:8000` — run
 `bizgraph serve` in another terminal first.
 
+## Running with Docker
+
+Builds and runs the backend (FastAPI) and frontend (static React build served by
+nginx) as two containers via Docker Compose.
+
+```bash
+docker compose up -d --build
+```
+
+- Frontend: `http://localhost:8080`
+- Backend API directly: `http://localhost:8000`
+
+The backend reaches an Ollama instance running on your host machine via
+`host.docker.internal` (already wired up in `docker-compose.yml` for Docker Desktop,
+Colima, and Linux Docker Engine alike) — you don't need Ollama inside a container.
+Anthropic works the same as outside Docker: add the key once in the app's Settings page.
+
+Project data (uploads, chunks, extractions, `graph.json`) persists in a named Docker
+volume (`backend_data`) across restarts. If you'd rather have that data land in
+`backend/data/` on your host so you can inspect it directly, switch the bind mount
+commented in `docker-compose.yml` — just note that some VM-backed Docker setups
+(e.g. Colima with `mountType: sshfs`) have real permission/consistency bugs on
+bind-mounted files; switch Colima to `virtiofs` (`colima start --mount-type virtiofs`)
+if you hit `PermissionError`s after doing this.
+
+```bash
+docker compose down            # stop
+docker compose logs -f backend # tail logs
+```
+
 ## Data residency
 
-All parsing happens locally. All model inference (extraction, entity-resolution
-tiebreaking, community labeling, chat) goes through the local Ollama HTTP API
-(`OLLAMA_BASE_URL`, default `http://localhost:11434`) — nothing is sent to any other
-host. Retrieval defaults to keyword/fuzzy matching and only uses embeddings if
-`nomic-embed-text` (or your configured `OLLAMA_EMBED_MODEL`) is already pulled; it is
-never auto-pulled.
+All parsing happens locally, always. For a project set to the **Ollama** provider (the
+default for every new project), all model inference — extraction, entity-resolution
+tiebreaking, community labeling, chat — goes through the local Ollama HTTP API
+(`OLLAMA_BASE_URL`, default `http://localhost:11434`); nothing is sent to any other
+host. For a project explicitly set to the **Anthropic** provider, document content and
+questions for *that project* are sent to Anthropic's API — this is opt-in per project,
+never a silent default, and shown in that project's Settings.
+
+Retrieval defaults to keyword/fuzzy matching. For Ollama-provider projects it upgrades
+to embeddings automatically only if `nomic-embed-text` (or your configured
+`OLLAMA_EMBED_MODEL`) is already pulled — never auto-pulled. Anthropic has no
+embeddings endpoint, so Anthropic-provider projects always use keyword/fuzzy retrieval.
 
 ## Data layout
 
-Everything lives under `backend/data/` (gitignored):
+Everything lives under `backend/data/` (gitignored; or the `backend_data` Docker
+volume when running in containers):
 
-- `uploads/<doc_id>/` — original file bytes
-- `chunks/<doc_id>.json` — parsed chunks
-- `extractions/<doc_id>.json` — raw per-chunk LLM extraction output
-- `manifest.json` — document registry (hashes, status)
-- `resolution_cache.json` — cached entity-resolution LLM tiebreaker decisions
-- `graph.json` — the merged knowledge graph (single source of truth for the UI/CLI)
+- `projects.json` — the project registry (id, name, provider, model config)
+- `settings.json` — app-wide settings (currently just the Anthropic API key)
+- `projects/<project_id>/` — one fully isolated tree per project:
+  - `uploads/<doc_id>/` — original file bytes
+  - `chunks/<doc_id>.json` — parsed chunks
+  - `extractions/<doc_id>.json` — raw per-chunk LLM extraction output
+  - `manifest.json` — document registry (hashes, status)
+  - `resolution_cache.json` — cached entity-resolution LLM tiebreaker decisions
+  - `graph.json` — the merged knowledge graph (single source of truth for the UI/CLI)

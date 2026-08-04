@@ -1,0 +1,39 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      # Named volume (not a host bind mount): Docker manages the storage
+      # itself rather than sharing it in from the host filesystem. This is
+      # the robust default across hosts — some VM-backed Docker setups
+      # (notably Colima with mountType: sshfs) have real, reproducible
+      # permission/consistency bugs on bind-mounted files that get
+      # atomically renamed, which this project's manifest/graph writes do.
+      # If you want to browse graph.json etc. directly from the host, swap
+      # this line for `- ./backend/data:/app/data` — works fine on Docker
+      # Desktop (Mac/Windows) and native Linux; on Colima, switch its mount
+      # type first (`colima start --mount-type virtiofs`).
+      - backend_data:/app/data
+    environment:
+      # Docker Desktop (Mac/Windows) and Colima both resolve this to the
+      # host — lets the container reach an Ollama instance running on your
+      # machine. On plain Linux Docker Engine the extra_hosts entry below
+      # is what makes the name resolve.
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      # Optional: set to skip re-entering the key in Settings each rebuild.
+      # - ANTHROPIC_API_KEY=
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  backend_data:

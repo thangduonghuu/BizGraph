@@ -145,7 +145,7 @@ export function GraphViewer({ graph }: Props) {
   return (
     <div className="flex h-full">
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="p-3 border-b border-neutral-200 dark:border-neutral-800 flex flex-col gap-3 bg-neutral-50/60 dark:bg-neutral-900/40">
+        <div className="p-3 border-b border-neutral-200 dark:border-neutral-800 flex flex-col gap-3 bg-neutral-50/60 dark:bg-neutral-800/40">
           <div className="flex items-start justify-between gap-4">
             <div className="w-64 shrink-0">
               <GraphSearchBox nodes={graph.nodes} />
@@ -187,7 +187,7 @@ export function GraphViewer({ graph }: Props) {
           )}
         </div>
       </div>
-      <div className="w-80 shrink-0 border-l border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-900/40">
+      <div className="w-80 shrink-0 border-l border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-800/40">
         <NodeDetailPanel graph={graph} />
       </div>
     </div>

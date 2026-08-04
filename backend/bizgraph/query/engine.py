@@ -11,20 +11,27 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from bizgraph import config
-from bizgraph.extraction.ollama_client import OllamaClient
+from bizgraph.extraction.client_factory import get_client
 from bizgraph.graph.models import Edge, Graph, Node
 from bizgraph.graph.store import load_graph
+from bizgraph.project import Project
 from bizgraph.query.answer import build_answer_messages, build_citations
 from bizgraph.query.retrieval import expand_subgraph, find_best_node_match, find_seed_nodes, shortest_path_nodes
 
 
 async def _stream_grounded_answer(
-    *, question: str, nodes: list[Node], edges: list[Edge], model: str | None, history: list[dict[str, str]] | None
+    project: Project,
+    *,
+    question: str,
+    nodes: list[Node],
+    edges: list[Edge],
+    model: str | None,
+    history: list[dict[str, str]] | None,
 ) -> AsyncIterator[dict[str, Any]]:
-    citations = build_citations(edges, nodes)
+    citations = build_citations(project, edges, nodes)
     messages = build_answer_messages(question=question, nodes=nodes, edges=edges, citations=citations, history=history)
-    client = OllamaClient()
-    async for delta in client.chat_stream(model=model or config.OLLAMA_CHAT_MODEL, messages=messages):
+    client = get_client(project)
+    async for delta in client.chat_stream(model=model or project.active_model_for_chat(), messages=messages):
         yield {"type": "token", "content": delta}
     yield {
         "type": "done",
@@ -45,29 +52,31 @@ async def _iter_static(events: list[dict[str, Any]]) -> AsyncIterator[dict[str, 
         yield e
 
 
-def _require_graph() -> Graph | None:
-    graph = load_graph()
+def _require_graph(project: Project) -> Graph | None:
+    graph = load_graph(project)
     if graph is None or not graph.nodes:
         return None
     return graph
 
 
 async def query(
-    question: str, *, history: list[dict[str, str]] | None = None, model: str | None = None
+    project: Project, question: str, *, history: list[dict[str, str]] | None = None, model: str | None = None
 ) -> AsyncIterator[dict[str, Any]]:
-    graph = _require_graph()
+    graph = _require_graph(project)
     if graph is None:
         async for e in _iter_static(_empty_graph_message("The knowledge graph is empty — ingest documents and run `bizgraph build` first.")):
             yield e
         return
 
-    seeds, retrieval_mode = await find_seed_nodes(graph, question)
+    seeds, retrieval_mode = await find_seed_nodes(project, graph, question)
     seed_ids = [nid for nid, score in seeds if score >= config.QUERY_SEED_MIN_SCORE]
     if not seed_ids and seeds:
         seed_ids = [seeds[0][0]]
 
     nodes, edges, truncated = expand_subgraph(graph, seed_ids)
-    async for event in _stream_grounded_answer(question=question, nodes=nodes, edges=edges, model=model, history=history):
+    async for event in _stream_grounded_answer(
+        project, question=question, nodes=nodes, edges=edges, model=model, history=history
+    ):
         if event["type"] == "done":
             event["retrieval_mode"] = retrieval_mode
             event["truncated"] = truncated
@@ -75,8 +84,8 @@ async def query(
         yield event
 
 
-async def explain(entity_name: str, *, model: str | None = None) -> AsyncIterator[dict[str, Any]]:
-    graph = _require_graph()
+async def explain(project: Project, entity_name: str, *, model: str | None = None) -> AsyncIterator[dict[str, Any]]:
+    graph = _require_graph(project)
     if graph is None:
         async for e in _iter_static(_empty_graph_message("The knowledge graph is empty — ingest documents and run `bizgraph build` first.")):
             yield e
@@ -93,15 +102,19 @@ async def explain(entity_name: str, *, model: str | None = None) -> AsyncIterato
         f"Explain everything known about {node.canonical_name} ({node.type}): its role, "
         "its relationships, and anything notable connected to it."
     )
-    async for event in _stream_grounded_answer(question=question, nodes=nodes, edges=edges, model=model, history=None):
+    async for event in _stream_grounded_answer(
+        project, question=question, nodes=nodes, edges=edges, model=model, history=None
+    ):
         if event["type"] == "done":
             event["truncated"] = truncated
             event["entity_id"] = node.id
         yield event
 
 
-async def path(source_name: str, target_name: str, *, model: str | None = None) -> AsyncIterator[dict[str, Any]]:
-    graph = _require_graph()
+async def path(
+    project: Project, source_name: str, target_name: str, *, model: str | None = None
+) -> AsyncIterator[dict[str, Any]]:
+    graph = _require_graph(project)
     if graph is None:
         async for e in _iter_static(_empty_graph_message("The knowledge graph is empty — ingest documents and run `bizgraph build` first.")):
             yield e
@@ -136,7 +149,9 @@ async def path(source_name: str, target_name: str, *, model: str | None = None) 
         f"Describe how {source_node.canonical_name} connects to {target_node.canonical_name}, "
         "walking through this specific path step by step."
     )
-    async for event in _stream_grounded_answer(question=question, nodes=nodes, edges=edges, model=model, history=None):
+    async for event in _stream_grounded_answer(
+        project, question=question, nodes=nodes, edges=edges, model=model, history=None
+    ):
         if event["type"] == "done":
             event["path"] = path_ids
         yield event

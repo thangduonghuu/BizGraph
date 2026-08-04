@@ -1,7 +1,7 @@
 # Project Spec: Business Knowledge Graph Assistant
 
 ## 1. One-line pitch
-A tool that ingests business documents in any format (PDF, PPTX, XLSX, DOCX, etc.), uses a **local LLM served via Ollama** to extract entities and relationships from them, builds a queryable knowledge graph, and gives the user a chat UI (plus an interactive graph viewer) to ask questions about the business at any time — entirely on local hardware, no external API calls, no data leaving the machine.
+A tool that ingests business documents in any format (PDF, PPTX, XLSX, DOCX, etc.), organized into **multiple independent projects**, uses either a **local LLM via Ollama** or **Anthropic's cloud API** — chosen explicitly per project, defaulting to local — to extract entities and relationships from them, builds a queryable knowledge graph per project, and gives the user a chat UI (plus an interactive graph viewer) to ask questions about the business at any time.
 
 This is the same core pattern as [Graphify](https://github.com/Graphify-Labs/graphify) (codebase → knowledge graph → query), adapted from "understand a codebase" to "understand a business," and using Graphify's `--backend ollama` mode as the reference for local-only operation.
 
@@ -10,19 +10,19 @@ This is the same core pattern as [Graphify](https://github.com/Graphify-Labs/gra
 ## 2. Goals
 
 - Accept mixed-format document uploads: PDF, PPTX, XLSX, DOCX, CSV, TXT/MD, images (optional OCR).
-- Use a **local LLM via Ollama** (no cloud API, no external calls) to extract business entities (people, teams, products, customers, metrics, processes, systems, decisions, risks) and the relationships between them (owns, depends_on, reports_to, produces, uses, causes, mentioned_in, etc.).
-- Merge entities that appear across multiple documents into a single graph (entity resolution).
-- Persist the graph so it can be queried repeatedly without re-reading all documents.
+- Support **multiple independent projects**, each with its own document set, extractions, and graph — fully isolated from one another (no cross-project entity bleed).
+- Support **Ollama (local) or Anthropic (cloud) as the extraction/chat backend, chosen explicitly per project** and changeable anytime, defaulting to local for every new project. Use whichever backend is configured to extract business entities (people, teams, products, customers, metrics, processes, systems, decisions, risks) and the relationships between them (owns, depends_on, reports_to, produces, uses, causes, mentioned_in, etc.).
+- Merge entities that appear across multiple documents *within the same project* into a single graph (entity resolution).
+- Persist each project's graph so it can be queried repeatedly without re-reading all documents.
 - Provide a chat interface where the user asks natural-language questions and gets answers grounded in the graph, with citations back to source documents.
 - Provide an interactive graph visualization (like Graphify's `graph.html`) so the user can explore nodes/edges directly, not just chat.
 - Every relationship should be tagged `EXTRACTED` (explicit in the source) or `INFERRED` (derived by the system), so the user can trust what's real vs. what's a guess.
-- **Data residency**: nothing in a document — text, entities, or the resulting graph — should ever be sent outside the local machine/network. All model inference (extraction and chat) runs through a local Ollama instance.
+- **Data residency, per project**: for a project set to the Ollama provider, nothing in a document — text, entities, or the resulting graph — is ever sent outside the local machine/network; all model inference runs through a local Ollama instance. For a project explicitly set to the Anthropic provider, document content and questions for *that project* are sent to Anthropic's API — this is opt-in per project and disclosed in that project's settings, never a silent default.
 
 ## 3. Non-goals (for v1)
 - Real-time/streaming ingestion (start with batch upload + rebuild/update).
-- Multi-tenant auth/permissions system (single user or single team to start).
-- Fine-tuning a custom model — use an off-the-shelf model pulled through Ollama.
-- Any cloud LLM backend (Anthropic, OpenAI, Gemini, etc.) — Ollama is the only supported backend for this build.
+- Multi-tenant auth/permissions system (single user or single team to start; multiple *projects* are supported, but not multiple user accounts/permissions).
+- Fine-tuning a custom model — use an off-the-shelf model pulled through Ollama, or an off-the-shelf Anthropic model.
 
 ---
 
@@ -57,10 +57,11 @@ This is the same core pattern as [Graphify](https://github.com/Graphify-Labs/gra
 - Output: chunked text with stable IDs, small enough for LLM context windows, large enough to preserve context (e.g., ~500–1500 tokens per chunk, with overlap).
 
 ### 4.2 Extraction layer (the AI part)
-- For each chunk, call the local **Ollama** model (via its HTTP API, `OLLAMA_BASE_URL`, default `http://localhost:11434`) with a structured-output prompt that returns:
+- **Provider abstraction**: extraction (and chat) go through whichever backend the project is configured for — Ollama or Anthropic — behind one interface (`health`/`chat_json`/`chat_stream`/`embed`), so the rest of the pipeline is provider-agnostic. For each chunk, call the project's configured model with a structured-output prompt that returns:
   - Entities: `{ name, type, description, source_chunk_id }`
   - Relationships: `{ source, relation, target, confidence: EXTRACTED|INFERRED, source_chunk_id }`
-- Use Ollama's `format: "json"` mode (or a grammar/schema-constrained wrapper like `outlines`) rather than plain prompting, since smaller local models are more prone to malformed or inconsistent JSON than hosted frontier models.
+- **Ollama** projects use `format: "json"` mode rather than plain prompting, since smaller local models are more prone to malformed or inconsistent JSON than hosted frontier models; a validate/repair retry loop feeds parse errors back to the model.
+- **Anthropic** projects use native structured outputs (`output_config.format` with a JSON schema) via the official `anthropic` SDK, which constrains the response to the schema directly — no repair loop needed on that path. Current-generation Anthropic models reject sampling parameters (`temperature`/`top_p`/`top_k`) entirely, so prompting is the only steering lever there.
 - Use a fixed taxonomy of entity types (Person, Team, Product, Customer, Metric, Process, System, Decision, Risk, Document) and relation types (owns, depends_on, reports_to, produces, uses, causes, mentions, competes_with) to keep the graph consistent — let the model pick from this list rather than inventing arbitrary labels.
 - **Model choice matters more here than with a hosted API.** Recommended starting points, pick based on available VRAM:
   - 8-12GB VRAM: `qwen2.5:14b` or `mistral-small`
@@ -77,16 +78,17 @@ This is the same core pattern as [Graphify](https://github.com/Graphify-Labs/gra
 - Compute simple graph stats: most-connected nodes ("god nodes"), isolated nodes, cross-cluster bridges (often the most interesting business insights).
 
 ### 4.4 Graph store
-- v1: a single `graph.json` (nodes + edges + metadata) is enough and keeps things simple and portable.
+- v1: one `graph.json` (nodes + edges + metadata) **per project**, under that project's own directory — keeps things simple, portable, and isolated between projects.
 - v2 (if scale demands it): Neo4j or FalkorDB for real graph queries (shortest path, multi-hop traversal at scale).
 
 ### 4.5 Query engine
 - Do NOT dump the whole graph into every LLM call. Instead:
   1. Take the user's question, identify likely relevant entities (keyword + embedding match).
   2. Pull a scoped subgraph: those entities + N hops of neighbors.
-  3. Pass that subgraph + original source chunks (for citation) + the question to the local Ollama model.
+  3. Pass that subgraph + original source chunks (for citation) + the question to the project's configured model (Ollama or Anthropic).
   4. Return an answer with citations back to source documents/pages/slides/cells.
-- The chat/answering model can be the same model used for extraction, or a different one pulled via Ollama (e.g., a smaller, faster model for chat since it only needs to reason over an already-scoped subgraph, not raw documents).
+- The chat/answering model can be the same model used for extraction, or a different one (e.g., a smaller/faster model for chat since it only needs to reason over an already-scoped subgraph, not raw documents) — configurable independently per project.
+- Embedding-based retrieval is Ollama-only (Anthropic has no embeddings endpoint): an Anthropic-provider project always uses keyword/fuzzy retrieval; an Ollama-provider project upgrades to embeddings automatically only if its configured embedding model is already pulled — never auto-pulled.
 - Support explicit modes in addition to free-text chat:
   - `explain <entity>` — everything connected to one node
   - `path <A> <B>` — how two things connect
@@ -100,7 +102,13 @@ This is the same core pattern as [Graphify](https://github.com/Graphify-Labs/gra
 
 ## 5. UI Requirements
 
-Two connected views in one app:
+A left sidebar for project switching/creation sits alongside two connected views per project, plus per-project and app-wide settings:
+
+### 5.0 Sidebar / project management
+- List of projects with a Local/Cloud badge per project (reflecting its provider); switch projects by clicking.
+- Create a new project (name + provider choice, defaulting to Local).
+- Per-project Settings page: rename, change provider/models anytime, delete project (with confirmation).
+- App-wide Settings page: manage the Anthropic API key (entered once, stored server-side, write-only — never redisplayed).
 
 ### 5.1 Chat panel
 - Standard chat UI: message history, streaming responses.
@@ -126,11 +134,11 @@ Two connected views in one app:
 
 ## 6. Suggested tech stack
 
-- **Backend**: Python (FastAPI) — good ecosystem for document parsing (pdfplumber/PyMuPDF, python-pptx, openpyxl, python-docx) and LLM orchestration.
-- **LLM**: local models served by **Ollama** (`OLLAMA_BASE_URL`, default `http://localhost:11434`), using `format: "json"` for structured extraction calls. No cloud API keys required or supported.
-- **Graph storage**: start with `graph.json`; upgrade to Neo4j if the corpus grows large.
-- **Frontend**: React + a graph visualization library (e.g., `react-force-graph`, `d3`, or `vis-network`) for the graph view, plus a simple chat component.
-- **Community detection**: `python-igraph` or `networkx` with the Leiden algorithm.
+- **Backend**: Python (FastAPI) — good ecosystem for document parsing (PyMuPDF, python-pptx, openpyxl, python-docx) and LLM orchestration.
+- **LLM**: per-project choice of local models served by **Ollama** (`OLLAMA_BASE_URL`, default `http://localhost:11434`, `format: "json"` for structured extraction) or **Anthropic's API** via the official `anthropic` Python SDK (native structured outputs, no cloud calls unless a project explicitly opts in). The Anthropic API key is entered once via Settings and stored server-side, never in the browser.
+- **Graph storage**: one `graph.json` per project; upgrade to Neo4j if a corpus grows large.
+- **Frontend**: React + `react-router-dom` for the sidebar/project routing, `react-force-graph-2d` for the graph view, plus a chat component.
+- **Community detection**: `networkx` with the Louvain algorithm (`python-louvain`) — `python-igraph`'s C toolchain is painful to build on Apple Silicon, and Louvain is the well-established substitute.
 
 ---
 
