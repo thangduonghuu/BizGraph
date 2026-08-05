@@ -23,6 +23,7 @@ dependencies = [
     "python-slugify>=8.0",
     "orjson>=3.10",
     "anthropic>=0.120",
+    "qdrant-client>=1.10",
 ]
 
 [project.optional-dependencies]

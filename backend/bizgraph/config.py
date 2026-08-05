@@ -49,6 +49,9 @@ OLLAMA_CONCURRENCY = int(os.environ.get("OLLAMA_CONCURRENCY", "2"))
 OLLAMA_NUM_CTX = int(os.environ.get("GRAPHIFY_OLLAMA_NUM_CTX", "4096"))
 OLLAMA_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_TIMEOUT_SECONDS", "240"))
 
+# --- Qdrant (vector store for embedding-based retrieval) -----------------
+QDRANT_URL = os.environ.get("QDRANT_URL", "http://localhost:6333")
+
 # --- Anthropic -----------------------------------------------------------
 # API key is normally set via the Settings UI (stored in data/settings.json);
 # this env var is only a fallback default when settings.json has none set.

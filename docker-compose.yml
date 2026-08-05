@@ -1,4 +1,14 @@
 services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      # REST API — visit http://localhost:6333/dashboard to browse
+      # collections/points by hand while learning.
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
   backend:
     build: ./backend
     ports:
@@ -21,10 +31,14 @@ services:
       # machine. On plain Linux Docker Engine the extra_hosts entry below
       # is what makes the name resolve.
       - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      # "qdrant" resolves via Compose's built-in service DNS — no extra_hosts needed.
+      - QDRANT_URL=http://qdrant:6333
       # Optional: set to skip re-entering the key in Settings each rebuild.
       # - ANTHROPIC_API_KEY=
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      - qdrant
     restart: unless-stopped
 
   frontend:
@@ -37,3 +51,4 @@ services:
 
 volumes:
   backend_data:
+  qdrant_data:
