@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import { useState } from 'react'
 import { useClearAnthropicKey, useSaveAnthropicKey, useSettings } from '../api/hooks'
 
@@ -68,7 +69,11 @@ export function GlobalSettingsPage() {
               </button>
             </div>
           )}
-          {saved && <span className="text-xs text-emerald-600 dark:text-emerald-400">Saved ✓</span>}
+          {saved && (
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+              <Check size={13} /> Saved
+            </span>
+          )}
         </div>
       </div>
     </div>

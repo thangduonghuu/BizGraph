@@ -12,7 +12,7 @@ See `business-knowledge-graph-spec.md` for the full design spec.
 | Layer | Tools | Notes |
 |---|---|---|
 | **Backend** | Python 3.12, FastAPI, Uvicorn | REST + Server-Sent Events API; also the same code path the CLI (`typer`) calls directly — no duplicated logic between the two. |
-| **Document parsing** | PyMuPDF (PDF), `python-pptx`, `openpyxl`, `python-docx` | One parser per format, normalized into a common chunk model. |
+| **Document parsing** | PyMuPDF (PDF), `python-pptx`, `openpyxl`, `python-docx` | One parser per format, normalized into a common chunk model. Scanned/image-only PDF pages fall back to OCR (`pytesseract` + the `tesseract` binary) instead of being skipped. |
 | **LLM providers** | Ollama (local, default) or Anthropic API (cloud, opt-in per project) | Both implement the same `chat_json`/`chat_stream`/`embed` interface — the rest of the pipeline is provider-agnostic. Anthropic uses the official `anthropic` SDK with native structured outputs; no cloud calls happen unless a project is explicitly set to that provider. |
 | **Entity resolution** | `rapidfuzz` (fuzzy match) + LLM tiebreaker for ambiguous pairs | Cheap heuristics first, model calls only when genuinely ambiguous, cached to disk. |
 | **Graph / community detection** | `networkx` + `python-louvain` | Louvain clustering (the install-friction-free substitute for Leiden/`python-igraph`), plus a small LLM call per cluster for a human-readable label. |
@@ -24,6 +24,10 @@ See `business-knowledge-graph-spec.md` for the full design spec.
 
 - Python 3.12 (`brew install python@3.12`)
 - Node 18+
+- `tesseract` (`brew install tesseract` / `apt-get install tesseract-ocr`) for OCR on
+  scanned/image-only PDF pages. Optional — if it's not installed, those pages are
+  skipped instead of erroring, same as before OCR support existed. Included
+  automatically in the Docker image.
 - [Ollama](https://ollama.com) running locally, with a model pulled, if you want to use the local provider:
   ```
   ollama pull qwen3:8b

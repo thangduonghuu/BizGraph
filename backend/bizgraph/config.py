@@ -57,6 +57,14 @@ ANTHROPIC_API_KEY_ENV_VAR = "ANTHROPIC_API_KEY"
 ANTHROPIC_DEFAULT_MODEL = os.environ.get("ANTHROPIC_DEFAULT_MODEL", "claude-opus-5")
 ANTHROPIC_TIMEOUT_SECONDS = float(os.environ.get("ANTHROPIC_TIMEOUT_SECONDS", "120"))
 
+# --- OCR -----------------------------------------------------------------
+# Fallback for scanned/image-only PDF pages that have no extractable text
+# layer. On by default — degrades gracefully (page skipped, matching pre-OCR
+# behavior) if the `tesseract` binary isn't installed on the host.
+OCR_ENABLED = os.environ.get("BIZGRAPH_OCR_ENABLED", "1") != "0"
+OCR_DPI = int(os.environ.get("BIZGRAPH_OCR_DPI", "200"))
+OCR_LANGUAGES = os.environ.get("BIZGRAPH_OCR_LANGUAGES", "eng")
+
 # --- Chunking --------------------------------------------------------------
 CHUNK_TARGET_TOKENS = int(os.environ.get("BIZGRAPH_CHUNK_TARGET_TOKENS", "700"))
 CHUNK_OVERLAP_TOKENS = int(os.environ.get("BIZGRAPH_CHUNK_OVERLAP_TOKENS", "70"))

@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 
@@ -27,7 +28,7 @@ export function Modal({ title, onClose, children }: Props) {
             className="h-7 w-7 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center justify-center text-neutral-400"
             aria-label="Close"
           >
-            ✕
+            <X size={16} />
           </button>
         </div>
         {children}

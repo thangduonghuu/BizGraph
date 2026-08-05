@@ -1,3 +1,4 @@
+import { MessageCircle } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { ChatMessage, GraphNode } from '../../api/types'
 import { MessageBubble } from './MessageBubble'
@@ -19,7 +20,7 @@ export function MessageList({ messages, graphNodes }: Props) {
       {messages.length === 0 && (
         <div className="flex-1 flex items-center justify-center text-center px-4">
           <div>
-            <div className="text-2xl mb-2">💬</div>
+            <MessageCircle size={28} className="mx-auto mb-2 text-neutral-300 dark:text-neutral-600" strokeWidth={1.5} />
             <p className="text-sm text-neutral-500 dark:text-neutral-400">
               Ask a question about your business documents.
             </p>

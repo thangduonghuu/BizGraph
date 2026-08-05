@@ -1,3 +1,4 @@
+import { Share2 } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useProjects } from '../api/hooks'
@@ -24,7 +25,7 @@ export function HomePage() {
   return (
     <div className="flex-1 flex items-center justify-center px-8">
       <div className="text-center max-w-sm">
-        <div className="text-3xl mb-3">📊</div>
+        <Share2 size={32} className="mx-auto mb-3 text-accent-500" strokeWidth={1.5} />
         <h1 className="text-lg font-semibold mb-1">No projects yet</h1>
         <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-4">
           Create a project to start uploading documents and building a knowledge graph.
