@@ -1,3 +1,4 @@
+import { RefreshCw, Trash2, UploadCloud, Wrench } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { useDeleteDocument, useDocuments, useJob, useUploadDocument } from '../../api/hooks'
@@ -71,7 +72,7 @@ export function UploadPanel({ projectId }: Props) {
         }`}
       >
         <input {...getInputProps()} />
-        <div className="text-2xl mb-2">📄</div>
+        <UploadCloud size={28} className="mx-auto mb-2 text-neutral-400 dark:text-neutral-500" strokeWidth={1.5} />
         <p className="text-sm font-medium text-neutral-700 dark:text-neutral-200">
           {isDragActive ? 'Drop to upload' : 'Drag & drop documents here, or click to select'}
         </p>
@@ -92,16 +93,16 @@ export function UploadPanel({ projectId }: Props) {
         <button
           onClick={() => rebuild.mutate()}
           disabled={jobRunning || documents.length === 0}
-          className="rounded-lg bg-accent-600 hover:bg-accent-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-40 transition-colors"
+          className="rounded-lg bg-accent-600 hover:bg-accent-700 text-white text-sm font-medium px-3.5 py-2 disabled:opacity-40 transition-colors inline-flex items-center gap-1.5"
         >
-          Rebuild graph
+          <Wrench size={14} /> Rebuild graph
         </button>
         <button
           onClick={() => update.mutate()}
           disabled={jobRunning || documents.length === 0}
-          className="rounded-lg border border-neutral-300 dark:border-neutral-600 text-sm font-medium px-3.5 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-40 transition-colors"
+          className="rounded-lg border border-neutral-300 dark:border-neutral-600 text-sm font-medium px-3.5 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-40 transition-colors inline-flex items-center gap-1.5"
         >
-          Update changed only {staleCount > 0 && `(${staleCount})`}
+          <RefreshCw size={14} /> Update changed only {staleCount > 0 && `(${staleCount})`}
         </button>
         {jobId && job && (
           <span className="text-xs text-neutral-500 dark:text-neutral-400 flex items-center gap-1.5">
@@ -145,9 +146,10 @@ export function UploadPanel({ projectId }: Props) {
                 <td className="py-2 px-3 text-right">
                   <button
                     onClick={() => del.mutate(d.doc_id)}
-                    className="text-xs text-neutral-400 hover:text-red-600 dark:hover:text-red-400"
+                    aria-label="Delete document"
+                    className="text-neutral-400 hover:text-red-600 dark:hover:text-red-400 inline-flex items-center"
                   >
-                    Delete
+                    <Trash2 size={14} />
                   </button>
                 </td>
               </tr>

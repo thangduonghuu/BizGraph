@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import type { Graph } from '../../api/types'
 import { useGraphUI } from '../../context/GraphUIContext'
 
@@ -33,7 +34,7 @@ export function NodeDetailPanel({ graph }: Props) {
           className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 shrink-0 -mt-0.5 -mr-0.5 h-6 w-6 rounded-full hover:bg-neutral-200/70 dark:hover:bg-neutral-700/70 flex items-center justify-center"
           aria-label="Close"
         >
-          ✕
+          <X size={14} />
         </button>
       </div>
       <div className="flex items-center gap-1.5 flex-wrap mt-1.5">

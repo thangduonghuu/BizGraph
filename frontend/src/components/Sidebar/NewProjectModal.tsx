@@ -1,3 +1,4 @@
+import { Cloud, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCreateProject, useSettings } from '../../api/hooks'
@@ -59,7 +60,7 @@ export function NewProjectModal({ onClose }: Props) {
               />
               <span>
                 <span className="text-sm font-medium flex items-center gap-1.5">
-                  🔒 Local (Ollama)
+                  <Lock size={14} className="text-emerald-600 dark:text-emerald-400" /> Local (Ollama)
                 </span>
                 <span className="text-xs text-neutral-500 dark:text-neutral-400">
                   Nothing leaves your machine. Default and recommended.
@@ -76,7 +77,7 @@ export function NewProjectModal({ onClose }: Props) {
               />
               <span>
                 <span className="text-sm font-medium flex items-center gap-1.5">
-                  ☁️ Cloud (Anthropic)
+                  <Cloud size={14} className="text-amber-600 dark:text-amber-400" /> Cloud (Anthropic)
                 </span>
                 <span className="text-xs text-neutral-500 dark:text-neutral-400">
                   Documents and questions are sent to Anthropic's API.

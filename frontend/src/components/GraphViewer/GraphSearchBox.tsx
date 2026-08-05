@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { GraphNode } from '../../api/types'
 import { useGraphUI } from '../../context/GraphUIContext'
@@ -21,8 +22,8 @@ export function GraphSearchBox({ nodes }: Props) {
   return (
     <div className="relative">
       <div className="relative">
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-sm pointer-events-none">
-          🔍
+        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none">
+          <Search size={14} />
         </span>
         <input
           value={query}

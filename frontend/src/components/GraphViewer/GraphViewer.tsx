@@ -22,6 +22,7 @@ export function GraphViewer({ graph }: Props) {
   const fgRef = useRef<ForceGraphMethods<FGNode, FGLink> | undefined>(undefined)
   const [size, setSize] = useState({ width: 600, height: 400 })
   const [isDark, setIsDark] = useState(prefersDark())
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const { selectedNodeId, setSelectedNodeId, highlighted, filters } = useGraphUI()
 
   useEffect(() => {
@@ -47,6 +48,8 @@ export function GraphViewer({ graph }: Props) {
   const primaryInk = isDark ? PRIMARY_INK.dark : PRIMARY_INK.light
   const linkInk = isDark ? LINK_INK.dark : LINK_INK.light
   const mutedHex = isDark ? MUTED_OTHER.dark : MUTED_OTHER.light
+
+  const activeFilterCount = filters.types.size + filters.communityIds.size + filters.confidences.size
 
   const visibleNodeIds = useMemo(() => {
     const q = filters.search.trim().toLowerCase()
@@ -145,15 +148,34 @@ export function GraphViewer({ graph }: Props) {
   return (
     <div className="flex h-full">
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="p-3 border-b border-neutral-200 dark:border-neutral-800 flex flex-col gap-3 bg-neutral-50/60 dark:bg-neutral-800/40">
-          <div className="flex items-start justify-between gap-4">
-            <div className="w-64 shrink-0">
-              <GraphSearchBox nodes={graph.nodes} />
-            </div>
-            <GraphLegend communities={graph.communities} />
+        <div className="px-3 py-2 border-b border-neutral-200 dark:border-neutral-800 flex items-center gap-3 bg-neutral-50/60 dark:bg-neutral-800/40">
+          <div className="w-56 shrink-0">
+            <GraphSearchBox nodes={graph.nodes} />
           </div>
-          <GraphFilters nodes={graph.nodes} communities={graph.communities} communityColors={communityColors} />
+          <button
+            onClick={() => setFiltersOpen((v) => !v)}
+            className={`shrink-0 text-xs font-medium rounded-full border px-2.5 py-1 flex items-center gap-1.5 transition-colors ${
+              filtersOpen || activeFilterCount > 0
+                ? 'border-accent-300 dark:border-accent-600 bg-accent-50 dark:bg-accent-900/30 text-accent-700 dark:text-accent-300'
+                : 'border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400 hover:border-neutral-300 dark:hover:border-neutral-600'
+            }`}
+          >
+            Filters
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-accent-600 text-white text-[10px] h-4 min-w-4 px-1 flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+            )}
+            <span className="text-[10px] opacity-70">{filtersOpen ? '▲' : '▼'}</span>
+          </button>
+          <div className="flex-1" />
+          <GraphLegend communities={graph.communities} />
         </div>
+        {filtersOpen && (
+          <div className="px-3 py-2.5 border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-800/40">
+            <GraphFilters nodes={graph.nodes} communities={graph.communities} communityColors={communityColors} />
+          </div>
+        )}
         <div ref={containerRef} className="flex-1 min-h-0 relative" style={{ background: surface }}>
           <ForceGraph2D<FGNode, FGLink>
             ref={fgRef}
@@ -187,9 +209,11 @@ export function GraphViewer({ graph }: Props) {
           )}
         </div>
       </div>
-      <div className="w-80 shrink-0 border-l border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-800/40">
-        <NodeDetailPanel graph={graph} />
-      </div>
+      {selectedNodeId && (
+        <div className="w-72 shrink-0 border-l border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-800/40">
+          <NodeDetailPanel graph={graph} />
+        </div>
+      )}
     </div>
   )
 }

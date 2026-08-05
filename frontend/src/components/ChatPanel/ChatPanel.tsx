@@ -1,3 +1,4 @@
+import { Loader2, Send } from 'lucide-react'
 import { useState } from 'react'
 import { streamQuery } from '../../api/client'
 import { useGraph, useSuggestedQuestions } from '../../api/hooks'
@@ -87,9 +88,10 @@ export function ChatPanel({ projectId }: Props) {
         <button
           type="submit"
           disabled={isStreaming || !input.trim()}
-          className="rounded-full bg-accent-600 hover:bg-accent-700 text-white text-sm font-medium px-4 py-2 disabled:opacity-40 disabled:hover:bg-accent-600 transition-colors"
+          aria-label="Send"
+          className="rounded-full bg-accent-600 hover:bg-accent-700 text-white h-9 w-9 shrink-0 flex items-center justify-center disabled:opacity-40 disabled:hover:bg-accent-600 transition-colors"
         >
-          {isStreaming ? '...' : 'Send'}
+          {isStreaming ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
         </button>
       </form>
     </div>

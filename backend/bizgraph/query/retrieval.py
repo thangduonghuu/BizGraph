@@ -1,7 +1,7 @@
 """Finds likely-relevant seed entities for a question, then expands an
 N-hop subgraph around them. Retrieval defaults to keyword/fuzzy matching
-(rapidfuzz) and only upgrades to embedding-based matching for Ollama
-projects whose configured embed model is *already* pulled — never
+(rapidfuzz) and only upgrades to embedding-based matching (via Qdrant) for
+Ollama projects whose configured embed model is *already* pulled — never
 auto-pulled, consistent with never surprising the user with a multi-GB
 download. Anthropic has no embeddings endpoint, so Anthropic-provider
 projects always use keyword/fuzzy retrieval.
@@ -9,15 +9,13 @@ projects always use keyword/fuzzy retrieval.
 
 from __future__ import annotations
 
-import math
-
 import networkx as nx
-import orjson
 from rapidfuzz import fuzz, process
 
 from bizgraph import config
 from bizgraph.extraction.client_factory import get_client
 from bizgraph.extraction.ollama_client import OllamaClient
+from bizgraph.graph import vectorstore
 from bizgraph.graph.models import Edge, Graph, Node
 from bizgraph.graph.nxutil import to_networkx
 from bizgraph.project import Project
@@ -32,51 +30,23 @@ def _fuzzy_seed_nodes(graph: Graph, question: str, top_k: int) -> list[tuple[str
     return [(key, score) for _choice, score, key in matches if score > 0]
 
 
-def _cosine(a: list[float], b: list[float]) -> float:
-    if not a or not b:
-        return 0.0
-    dot = sum(x * y for x, y in zip(a, b))
-    na = math.sqrt(sum(x * x for x in a))
-    nb = math.sqrt(sum(y * y for y in b))
-    if na == 0 or nb == 0:
-        return 0.0
-    return dot / (na * nb)
-
-
-def _load_embedding_cache(project: Project) -> dict[str, dict]:
-    if not project.embeddings_path.exists():
-        return {}
-    return orjson.loads(project.embeddings_path.read_bytes())
-
-
-def _save_embedding_cache(project: Project, cache: dict[str, dict]) -> None:
-    project.ensure_dirs()
-    project.embeddings_path.write_bytes(orjson.dumps(cache))
-
-
 async def _embedding_seed_nodes(
     client: OllamaClient, project: Project, graph: Graph, question: str, top_k: int
 ) -> list[tuple[str, float]]:
-    cache = _load_embedding_cache(project)
-    changed = False
+    """Embeds any graph nodes not already in Qdrant (or whose text changed),
+    upserts them, then does a real vector similarity search for the seeds."""
+    existing = vectorstore.existing_texts(project)
+    to_embed: dict[str, tuple[str, list[float]]] = {}
     for node in graph.nodes:
         text = f"{node.canonical_name}: {node.description}"
-        cached = cache.get(node.id)
-        if cached is None or cached.get("text") != text:
+        if existing.get(node.id) != text:
             embedding = await client.embed(model=project.embed_model, text=text)
-            cache[node.id] = {"text": text, "embedding": embedding}
-            changed = True
-    if changed:
-        _save_embedding_cache(project, cache)
+            to_embed[node.id] = (text, embedding)
+    if to_embed:
+        vectorstore.upsert_nodes(project, to_embed)
 
     q_embedding = await client.embed(model=project.embed_model, text=question)
-    scored = [
-        (node_id, _cosine(q_embedding, entry["embedding"]) * 100)
-        for node_id, entry in cache.items()
-        if node_id in {n.id for n in graph.nodes}
-    ]
-    scored.sort(key=lambda x: x[1], reverse=True)
-    return scored[:top_k]
+    return vectorstore.search(project, q_embedding, top_k)
 
 
 async def find_seed_nodes(

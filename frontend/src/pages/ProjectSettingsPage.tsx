@@ -1,3 +1,4 @@
+import { Check, Cloud, Lock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useDeleteProject, useProject, useSettings, useUpdateProject } from '../api/hooks'
@@ -106,7 +107,9 @@ export function ProjectSettingsPage() {
                   : 'border-neutral-200 dark:border-neutral-700'
               }`}
             >
-              <div className="font-medium">🔒 Local (Ollama)</div>
+              <div className="font-medium flex items-center gap-1.5">
+                <Lock size={14} className="text-emerald-600 dark:text-emerald-400" /> Local (Ollama)
+              </div>
               <div className="text-xs text-neutral-500 dark:text-neutral-400">Nothing leaves your machine.</div>
             </button>
             <button
@@ -117,7 +120,9 @@ export function ProjectSettingsPage() {
                   : 'border-neutral-200 dark:border-neutral-700'
               }`}
             >
-              <div className="font-medium">☁️ Cloud (Anthropic)</div>
+              <div className="font-medium flex items-center gap-1.5">
+                <Cloud size={14} className="text-amber-600 dark:text-amber-400" /> Cloud (Anthropic)
+              </div>
               <div className="text-xs text-neutral-500 dark:text-neutral-400">Sent to Anthropic's API.</div>
             </button>
           </div>
@@ -189,7 +194,11 @@ export function ProjectSettingsPage() {
           >
             {updateProject.isPending ? 'Saving…' : 'Save changes'}
           </button>
-          {saved && <span className="text-xs text-emerald-600 dark:text-emerald-400">Saved ✓</span>}
+          {saved && (
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+              <Check size={13} /> Saved
+            </span>
+          )}
         </div>
 
         <div className="border-t border-neutral-200 dark:border-neutral-800 pt-5">
