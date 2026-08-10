@@ -48,6 +48,12 @@ OLLAMA_MAX_RETRIES = int(os.environ.get("OLLAMA_MAX_RETRIES", "2"))
 OLLAMA_CONCURRENCY = int(os.environ.get("OLLAMA_CONCURRENCY", "2"))
 OLLAMA_NUM_CTX = int(os.environ.get("GRAPHIFY_OLLAMA_NUM_CTX", "4096"))
 OLLAMA_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_TIMEOUT_SECONDS", "240"))
+# Passed as Ollama's `keep_alive` on every chat/embeddings call. "0" unloads
+# the model from RAM the moment each call finishes (the default — this tool
+# targets machines where Ollama shouldn't be left holding multi-GB models in
+# memory between requests). Set to a duration like "5m" or "-1" (keep
+# forever) to trade RAM for avoiding reload latency on back-to-back calls.
+OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "0")
 
 # --- Qdrant (vector store for embedding-based retrieval) -----------------
 QDRANT_URL = os.environ.get("QDRANT_URL", "http://localhost:6333")

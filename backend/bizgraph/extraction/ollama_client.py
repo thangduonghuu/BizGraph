@@ -53,6 +53,7 @@ class OllamaClient:
             "stream": False,
             "options": {"temperature": temperature, "num_ctx": num_ctx},
             "messages": messages,
+            "keep_alive": config.OLLAMA_KEEP_ALIVE,
         }
         async with httpx.AsyncClient(timeout=config.OLLAMA_TIMEOUT_SECONDS) as client:
             resp = await client.post(f"{self.base_url}/api/chat", json=payload)
@@ -78,6 +79,7 @@ class OllamaClient:
             "stream": True,
             "options": {"temperature": temperature, "num_ctx": num_ctx},
             "messages": messages,
+            "keep_alive": config.OLLAMA_KEEP_ALIVE,
         }
         async with httpx.AsyncClient(timeout=config.OLLAMA_TIMEOUT_SECONDS) as client:
             async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as resp:
@@ -95,7 +97,7 @@ class OllamaClient:
                         break
 
     async def embed(self, *, model: str, text: str) -> list[float]:
-        payload = {"model": model, "prompt": text}
+        payload = {"model": model, "prompt": text, "keep_alive": config.OLLAMA_KEEP_ALIVE}
         async with httpx.AsyncClient(timeout=config.OLLAMA_TIMEOUT_SECONDS) as client:
             resp = await client.post(f"{self.base_url}/api/embeddings", json=payload)
             resp.raise_for_status()
