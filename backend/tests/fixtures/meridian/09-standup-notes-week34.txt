@@ -1,0 +1,15 @@
+Firmware Team Standup Notes — Week 34
+
+Attendees: Elena Cho, Kevin Osei
+
+Kevin Osei (Firmware Engineer, reports to Elena Cho) gave an update on
+RoboArm X2 motion-control firmware build 5.1.0: core idle-state handling
+rewrite is complete and passing the new concurrent idle-state transition
+tests added after the RoboArm X1 recall.
+
+Build 5.1.0 is currently blocked on the QA sign-off gate that Tom Baxter's
+QA Team is finalizing (corrective action #2 from the RoboArm X1 incident
+postmortem) before it can be handed to QA for RoboArm X2 certification.
+
+Elena Cho noted this is now the long pole for RoboArm X2's Q4 GA date and
+asked Kevin Osei to sync directly with Tom Baxter this week.
