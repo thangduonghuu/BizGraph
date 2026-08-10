@@ -107,8 +107,10 @@ export function triggerUpdate(projectId: string) {
   return json<{ job_id: string }>(`/projects/${projectId}/update`, { method: 'POST' })
 }
 
-export function fetchJobStatus(projectId: string, jobId: string) {
-  return json<JobProgress>(`/projects/${projectId}/jobs/${jobId}`)
+/** Most recent rebuild/update job for this project, or null if none has run
+ * yet — lets the UI recover "still processing" state after a reload. */
+export function fetchCurrentJob(projectId: string) {
+  return json<JobProgress | null>(`/projects/${projectId}/jobs/current`)
 }
 
 // --- Graph (project-scoped) -----------------------------------------------

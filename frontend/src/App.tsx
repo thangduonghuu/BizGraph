@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom'
+import { JobStatusBar } from './components/JobStatusBar/JobStatusBar'
 import { Sidebar } from './components/Sidebar/Sidebar'
 import { DocumentsPage } from './pages/DocumentsPage'
 import { ExplorePage } from './pages/ExplorePage'
@@ -20,6 +21,7 @@ function AppShell() {
     <div className="h-screen flex bg-neutral-50 dark:bg-neutral-900 text-neutral-800 dark:text-neutral-100">
       <Sidebar />
       <div className="flex-1 min-w-0 flex flex-col">
+        <JobStatusBar />
         <Outlet />
       </div>
     </div>

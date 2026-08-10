@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 
 from bizgraph.api.deps import get_project_or_404
-from bizgraph.api.jobs import Job, JobStatus, create_job, get_job
+from bizgraph.api.jobs import Job, JobStatus, create_job, get_job, get_latest_job_for_project
 from bizgraph.ingestion import manifest as manifest_mod
 from bizgraph.project import Project
 
@@ -81,6 +81,7 @@ def _run_rebuild_job(project: Project, job: Job, doc_ids: list[str], model: str 
             rec = documents.get(doc_id)
             if rec is None:
                 continue
+            job.current_filename = rec.filename
             source = project.uploads_dir / doc_id / rec.filename
             try:
                 manifest_mod.ingest_file(project, source, original_filename=rec.filename)
@@ -88,6 +89,7 @@ def _run_rebuild_job(project: Project, job: Job, doc_ids: list[str], model: str 
             except Exception as exc:  # noqa: BLE001 — one bad doc must not abort the job
                 job.errors.append(f"{rec.filename}: {exc}")
             job.docs_done += 1
+        job.current_filename = None
         build_graph(project)
         job.status = JobStatus.DONE
     except Exception as exc:  # noqa: BLE001
@@ -101,7 +103,7 @@ async def rebuild(
 ) -> dict:
     documents = manifest_mod.load_manifest(project)
     doc_ids = list(documents.keys())
-    job = create_job(total_docs=len(doc_ids))
+    job = create_job(project.id, total_docs=len(doc_ids))
     background_tasks.add_task(_run_rebuild_job, project, job, doc_ids, model)
     return {"job_id": job.id}
 
@@ -114,9 +116,31 @@ async def update(
     for doc_id in documents:
         manifest_mod.refresh_hash(project, doc_id)
     stale_ids = manifest_mod.stale_doc_ids(project)
-    job = create_job(total_docs=len(stale_ids))
+    job = create_job(project.id, total_docs=len(stale_ids))
     background_tasks.add_task(_run_rebuild_job, project, job, stale_ids, model)
     return {"job_id": job.id}
+
+
+def _job_to_dict(job: Job) -> dict:
+    return {
+        "job_id": job.id,
+        "status": job.status.value,
+        "progress": {
+            "docs_done": job.docs_done,
+            "total_docs": job.total_docs,
+            "current_filename": job.current_filename,
+            "errors": job.errors,
+        },
+    }
+
+
+@router.get("/jobs/current")
+async def current_job(project: Project = Depends(get_project_or_404)) -> dict | None:
+    """The most recently triggered rebuild/update job for this project, if
+    any — lets the frontend show "AI is still working" after a page
+    reload/navigation, without having to remember a job id client-side."""
+    job = get_latest_job_for_project(project.id)
+    return _job_to_dict(job) if job else None
 
 
 @router.get("/jobs/{job_id}")
@@ -124,7 +148,4 @@ async def job_status(job_id: str, project: Project = Depends(get_project_or_404)
     job = get_job(job_id)
     if job is None:
         raise HTTPException(404, "Job not found")
-    return {
-        "status": job.status.value,
-        "progress": {"docs_done": job.docs_done, "total_docs": job.total_docs, "errors": job.errors},
-    }
+    return _job_to_dict(job)

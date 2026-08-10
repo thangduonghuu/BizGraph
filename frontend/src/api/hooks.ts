@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   clearAnthropicApiKey,
   createProject,
   deleteDocument,
   deleteProject,
+  fetchCurrentJob,
   fetchDocuments,
   fetchGraph,
   fetchHealth,
-  fetchJobStatus,
   fetchProject,
   fetchProjects,
   fetchSettings,
@@ -121,42 +121,52 @@ export function useDeleteDocument(projectId: string) {
   })
 }
 
-/** Polls a job until it reaches done/error, then invalidates the graph +
- * documents so the UI picks up the fresh graph.json / manifest. */
+/** Tracks the project's most recent rebuild/update job. Progress is read
+ * from the server (not local component state), so "AI is still working"
+ * survives page reloads and navigating away and back — not just the
+ * browser tab that clicked the button. Polls quickly while a job is
+ * in flight, stops once it settles, and flags `justFinished` for a few
+ * seconds afterward so a fast job doesn't flash by unnoticed. */
 export function useJob(projectId: string) {
-  const [jobId, setJobId] = useState<string | null>(null)
   const qc = useQueryClient()
+  const wasRunningRef = useRef(false)
+  const [justFinished, setJustFinished] = useState(false)
 
   const jobQuery = useQuery({
-    queryKey: ['job', projectId, jobId],
-    queryFn: () => fetchJobStatus(projectId, jobId!),
-    enabled: !!jobId,
+    queryKey: ['job', projectId],
+    queryFn: () => fetchCurrentJob(projectId),
     refetchInterval: (query) => {
       const status = query.state.data?.status
-      if (status === 'done' || status === 'error') return false
-      return 1500
+      return status === 'pending' || status === 'running' ? 1500 : false
     },
   })
 
-  const jobDone = jobQuery.data?.status === 'done' || jobQuery.data?.status === 'error'
+  const job = jobQuery.data ?? null
+  const running = job?.status === 'pending' || job?.status === 'running'
+
   useEffect(() => {
-    if (!jobDone) return
-    qc.invalidateQueries({ queryKey: ['graph', projectId] })
-    qc.invalidateQueries({ queryKey: ['documents', projectId] })
-    qc.invalidateQueries({ queryKey: ['suggested-questions', projectId] })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jobDone, jobId, projectId])
+    if (wasRunningRef.current && !running) {
+      qc.invalidateQueries({ queryKey: ['graph', projectId] })
+      qc.invalidateQueries({ queryKey: ['documents', projectId] })
+      qc.invalidateQueries({ queryKey: ['suggested-questions', projectId] })
+      setJustFinished(true)
+      const timer = setTimeout(() => setJustFinished(false), 4000)
+      return () => clearTimeout(timer)
+    }
+    wasRunningRef.current = running
+    return undefined
+  }, [running, qc, projectId])
 
   const rebuild = useMutation({
     mutationFn: () => triggerRebuild(projectId),
-    onSuccess: (data) => setJobId(data.job_id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['job', projectId] }),
   })
   const update = useMutation({
     mutationFn: () => triggerUpdate(projectId),
-    onSuccess: (data) => setJobId(data.job_id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['job', projectId] }),
   })
 
-  return { jobId, job: jobQuery.data, rebuild, update }
+  return { job, running, justFinished, rebuild, update }
 }
 
 export type { Project }

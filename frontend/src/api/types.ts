@@ -124,8 +124,9 @@ export interface ChatMessage {
 }
 
 export interface JobProgress {
+  job_id: string
   status: 'pending' | 'running' | 'done' | 'error'
-  progress: { docs_done: number; total_docs: number; errors: string[] }
+  progress: { docs_done: number; total_docs: number; current_filename: string | null; errors: string[] }
 }
 
 export interface HealthStatus {

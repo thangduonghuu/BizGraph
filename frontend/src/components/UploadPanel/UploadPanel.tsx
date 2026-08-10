@@ -20,7 +20,7 @@ export function UploadPanel({ projectId }: Props) {
   const documentsQuery = useDocuments(projectId)
   const upload = useUploadDocument(projectId)
   const del = useDeleteDocument(projectId)
-  const { job, jobId, rebuild, update } = useJob(projectId)
+  const { job, running: jobRunning, justFinished, rebuild, update } = useJob(projectId)
   const [uploadErrors, setUploadErrors] = useState<string[]>([])
 
   const onDrop = useCallback(
@@ -52,7 +52,10 @@ export function UploadPanel({ projectId }: Props) {
 
   const documents = documentsQuery.data ?? []
   const staleCount = documents.filter((d) => d.is_stale).length
-  const jobRunning = job?.status === 'pending' || job?.status === 'running'
+  // Fully processed docs (extracted, not stale) drop off the table — they're
+  // already in the graph and don't need attention. Still processing / error
+  // / stale-again docs stay visible since those need the user to act.
+  const visibleDocuments = documents.filter((d) => !(d.status === 'extracted' && !d.is_stale))
 
   return (
     <div className="p-6 max-w-3xl mx-auto flex flex-col gap-5">
@@ -104,15 +107,15 @@ export function UploadPanel({ projectId }: Props) {
         >
           <RefreshCw size={14} /> Update changed only {staleCount > 0 && `(${staleCount})`}
         </button>
-        {jobId && job && (
+        {job && (jobRunning || justFinished) && (
           <span className="text-xs text-neutral-500 dark:text-neutral-400 flex items-center gap-1.5">
-            {jobRunning && (
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-            )}
-            {job.status === 'running' || job.status === 'pending'
-              ? `Processing ${job.progress.docs_done}/${job.progress.total_docs}…`
+            {jobRunning && <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />}
+            {jobRunning
+              ? `Processing ${job.progress.docs_done}/${job.progress.total_docs}${
+                  job.progress.current_filename ? ` — ${job.progress.current_filename}` : ''
+                }…`
               : job.status === 'done'
-                ? 'Done.'
+                ? 'Done — model unloaded.'
                 : `Error: ${job.progress.errors.join(', ')}`}
           </span>
         )}
@@ -130,7 +133,7 @@ export function UploadPanel({ projectId }: Props) {
             </tr>
           </thead>
           <tbody>
-            {documents.map((d) => (
+            {visibleDocuments.map((d) => (
               <tr key={d.doc_id} className="border-b border-neutral-100 dark:border-neutral-800/70 last:border-0 hover:bg-neutral-50/60 dark:hover:bg-neutral-800/30">
                 <td className="py-2 px-3 font-medium text-neutral-800 dark:text-neutral-100">{d.filename}</td>
                 <td className="py-2 px-3 text-neutral-400 dark:text-neutral-500 uppercase text-xs">{d.doc_type}</td>
@@ -154,10 +157,10 @@ export function UploadPanel({ projectId }: Props) {
                 </td>
               </tr>
             ))}
-            {documents.length === 0 && (
+            {visibleDocuments.length === 0 && (
               <tr>
                 <td colSpan={5} className="py-8 text-center text-neutral-400 dark:text-neutral-500 text-sm">
-                  No documents ingested yet.
+                  {documents.length === 0 ? 'No documents ingested yet.' : 'All documents processed.'}
                 </td>
               </tr>
             )}
