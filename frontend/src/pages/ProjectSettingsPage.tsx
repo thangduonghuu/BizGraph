@@ -4,8 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useDeleteProject, useProject, useSettings, useUpdateProject } from '../api/hooks'
 import type { Provider } from '../api/types'
 import { Modal } from '../components/Sidebar/Modal'
-
-const ANTHROPIC_MODELS = ['claude-opus-5', 'claude-sonnet-5', 'claude-haiku-4-5']
+import { ANTHROPIC_MODELS } from '../constants'
 
 function DeleteProjectModal({ name, onCancel, onConfirm, deleting }: { name: string; onCancel: () => void; onConfirm: () => void; deleting: boolean }) {
   return (

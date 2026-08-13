@@ -31,7 +31,7 @@ See `business-knowledge-graph-spec.md` for the full design spec.
   automatically in the Docker image.
 - [Ollama](https://ollama.com) running locally, with a model pulled, if you want to use the local provider:
   ```
-  ollama pull qwen3:8b
+  ollama pull qwen3:4b
   ```
   (Any Ollama model works — set per project in Settings, or via `OLLAMA_EXTRACT_MODEL` /
   `OLLAMA_CHAT_MODEL` for the factory default. Nothing in this project auto-pulls a model.)

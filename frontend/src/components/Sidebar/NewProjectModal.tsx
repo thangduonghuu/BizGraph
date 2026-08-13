@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCreateProject, useSettings } from '../../api/hooks'
 import type { Provider } from '../../api/types'
+import { ANTHROPIC_MODELS } from '../../constants'
 import { Modal } from './Modal'
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 export function NewProjectModal({ onClose }: Props) {
   const [name, setName] = useState('')
   const [provider, setProvider] = useState<Provider>('ollama')
+  const [anthropicModel, setAnthropicModel] = useState(ANTHROPIC_MODELS[0])
   const settings = useSettings()
   const createProject = useCreateProject()
   const navigate = useNavigate()
@@ -20,7 +22,11 @@ export function NewProjectModal({ onClose }: Props) {
 
   async function handleCreate() {
     if (!name.trim()) return
-    const project = await createProject.mutateAsync({ name: name.trim(), provider })
+    const project = await createProject.mutateAsync({
+      name: name.trim(),
+      provider,
+      ...(provider === 'anthropic' ? { anthropic_model: anthropicModel } : {}),
+    })
     onClose()
     navigate(`/projects/${project.id}/explore`)
   }
@@ -86,6 +92,23 @@ export function NewProjectModal({ onClose }: Props) {
             </label>
           </div>
         </div>
+
+        {provider === 'anthropic' && (
+          <div>
+            <label className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1 block">Model</label>
+            <select
+              value={anthropicModel}
+              onChange={(e) => setAnthropicModel(e.target.value)}
+              className="rounded-lg border border-neutral-300 dark:border-neutral-600 bg-transparent px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent-400/60 w-fit"
+            >
+              {ANTHROPIC_MODELS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {anthropicKeyMissing && (
           <div className="text-xs rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-amber-700 dark:text-amber-300 px-3 py-2">

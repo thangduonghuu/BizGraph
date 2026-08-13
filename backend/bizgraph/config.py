@@ -38,22 +38,30 @@ def ensure_data_dirs() -> None:
 
 # --- Ollama --------------------------------------------------------------
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-# Defaults for newly-created Ollama-provider projects (qwen3:8b is already
-# pulled) — override independently per project, or via these env vars for
-# the factory default. Never auto-pulled by this codebase.
-OLLAMA_EXTRACT_MODEL = os.environ.get("OLLAMA_EXTRACT_MODEL", "qwen3:8b")
-OLLAMA_CHAT_MODEL = os.environ.get("OLLAMA_CHAT_MODEL", "qwen3:8b")
+# Defaults for newly-created Ollama-provider projects — qwen3:4b over the
+# larger qwen3:8b so the default footprint (~2.5GB resident) is comfortable
+# on memory-constrained machines (M1/M2 base models); override independently
+# per project, or via these env vars for the factory default. Never
+# auto-pulled by this codebase — pull it yourself: `ollama pull qwen3:4b`.
+OLLAMA_EXTRACT_MODEL = os.environ.get("OLLAMA_EXTRACT_MODEL", "qwen3:4b")
+OLLAMA_CHAT_MODEL = os.environ.get("OLLAMA_CHAT_MODEL", "qwen3:4b")
 OLLAMA_EMBED_MODEL = os.environ.get("OLLAMA_EMBED_MODEL", "nomic-embed-text")
 OLLAMA_MAX_RETRIES = int(os.environ.get("OLLAMA_MAX_RETRIES", "2"))
-OLLAMA_CONCURRENCY = int(os.environ.get("OLLAMA_CONCURRENCY", "2"))
+# How many chunks extract_document_async sends to Ollama at once. "1" (the
+# default) processes chunks strictly one at a time — slower wall-clock than
+# running 2+ in parallel, but avoids two inference passes competing for the
+# same GPU/unified memory on resource-constrained machines (M1/M2 base
+# models in particular). Raise it if you're on hardware with room to spare.
+OLLAMA_CONCURRENCY = int(os.environ.get("OLLAMA_CONCURRENCY", "1"))
 OLLAMA_NUM_CTX = int(os.environ.get("GRAPHIFY_OLLAMA_NUM_CTX", "4096"))
 OLLAMA_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_TIMEOUT_SECONDS", "240"))
-# Passed as Ollama's `keep_alive` on every chat/embeddings call. "0" unloads
-# the model from RAM the moment each call finishes (the default — this tool
-# targets machines where Ollama shouldn't be left holding multi-GB models in
-# memory between requests). Set to a duration like "5m" or "-1" (keep
-# forever) to trade RAM for avoiding reload latency on back-to-back calls.
-OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "0")
+# Passed as Ollama's `keep_alive` on every chat/embeddings call. "5m" (the
+# default) keeps the model warm for back-to-back calls within one pipeline
+# run (extraction hits this once per chunk, plus resolution/labeling calls)
+# instead of reloading multi-GB weights from disk before every single call,
+# while still auto-unloading a few minutes after the run ends. Set to "0" to
+# unload immediately after each call instead, or "-1" to keep forever.
+OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "5m")
 
 # --- Qdrant (vector store for embedding-based retrieval) -----------------
 QDRANT_URL = os.environ.get("QDRANT_URL", "http://localhost:6333")
